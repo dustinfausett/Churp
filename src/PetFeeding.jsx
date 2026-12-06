@@ -12,7 +12,7 @@ function Food({kind,className=''}){
  const id=useId(),[x,y,width,height]=holiday ? (kind===holiday.food?holiday.dish:holiday.bite) : foods[kind];
  return <svg className={`pet-food-art ${className}`} viewBox={`${x} ${y} ${width} ${height}`} aria-hidden="true"><defs><clipPath id={id}><rect x={x} y={y} width={width} height={height}/></clipPath></defs><image href={holiday?.src || FOOD_ART} width="1254" height="1254" clipPath={`url(#${id})`}/></svg>;
 }
-export default function PetFeeding({birdId}){
+export default function PetFeeding({birdId,animatePet}){
  const profile=feedingProfile(birdId),bird=profile.bird,statusId=useId(),button=useRef(),body=useRef(),dish=useRef(),morsels=useRef([]),hearts=useRef([]),locked=useRef(false);
  const [feeding,setFeeding]=useState(false),[status,setStatus]=useState('');
  useEffect(()=>{
@@ -23,7 +23,7 @@ export default function PetFeeding({birdId}){
   const animate=(element,frames,options)=>{const animation=element.animate(frames,{duration:FEED_DURATION,fill:'both',...options});animations.push(animation);return animation;};
   const start=async()=>{try{
    const image=new Image();image.src=profile.foodArt||FOOD_ART;await image.decode();if(!active)return;
-   if(reduced.matches||!body.current.animate){dish.current.style.opacity='1';timer=setTimeout(finish,1000);return;}
+   if(!animatePet||reduced.matches||!body.current.animate){dish.current.style.opacity='1';timer=setTimeout(finish,1000);return;}
    const size=button.current.getBoundingClientRect().width,motion=feedingMotion(profile,size);body.current.style.transformOrigin=motion.origin;
    const flight=animate(body.current,motion.bird);
    animate(dish.current,[{offset:0,opacity:0,transform:'translate(-50%,-32%) translate(10px,5px) scale(.65)'},{offset:.12,opacity:1,transform:'translate(-50%,-32%) translate(0,0) scale(1)'},{offset:.82,opacity:1,transform:'translate(-50%,-32%) translate(0,0) scale(1)'},{offset:1,opacity:0,transform:'translate(-50%,-32%) translate(0,3px) scale(.88)'}]);
@@ -36,7 +36,7 @@ export default function PetFeeding({birdId}){
   }catch{if(active){locked.current=false;setFeeding(false);setStatus('The snack could not load. Tap your pet to try again.');}}};
   start();window.addEventListener('resize',finish);reduced.addEventListener('change',finish);
   return()=>{active=false;clearTimeout(timer);for(const animation of animations)animation.cancel();if(dish.current)dish.current.style.opacity='';window.removeEventListener('resize',finish);reduced.removeEventListener('change',finish);};
- },[feeding,bird.id]);
+ },[feeding,bird.id,animatePet]);
  const motion=feedingMotion(profile,512),[x,y]=motion.dish;
  return <>
   <button type="button" className="banner-bird pet-feed-button" data-bird-perch data-feeding={feeding?'true':'false'} data-food={profile.food} ref={button} aria-label={`Feed ${bird.name}`} aria-describedby={statusId} aria-busy={feeding} disabled={feeding} onClick={()=>{if(locked.current)return;locked.current=true;setStatus(`${bird.name} is enjoying ${profile.label}.`);setFeeding(true);}}>

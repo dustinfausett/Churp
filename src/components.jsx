@@ -40,15 +40,15 @@ export function Modal({ title, subtitle, children, onClose, wide = false }) {
     </section>
   </div>;
 }
-export function Form({ children, onSubmit, submit = 'Save changes', footer, className = '' }) {
+export function Form({ children, onSubmit, submit = 'Save changes', footer, className = '', disabled = false }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   return <form className={`form ${className}`} onSubmit={async e => {
-    e.preventDefault(); if (busy) return; setBusy(true); setError('');
+    e.preventDefault(); if (busy || disabled) return; setBusy(true); setError('');
     try { await onSubmit(new FormData(e.currentTarget)); } catch (err) { setError(err.message); } finally { setBusy(false); }
   }}>
-    <fieldset disabled={busy}>{children}</fieldset>
+    <fieldset disabled={busy || disabled}>{children}</fieldset>
     {error && <div role="alert" className="error-banner">{error}</div>}
-    <div className="form-footer">{footer}<button className="button primary" type="submit" disabled={busy}>{busy ? <LoaderCircle size={17} className="spin" /> : null}{submit}</button></div>
+    <div className="form-footer">{footer}<button className="button primary" type="submit" disabled={busy || disabled}>{busy ? <LoaderCircle size={17} className="spin" /> : null}{submit}</button></div>
   </form>;
 }
 export function Field({ label, hint, children, ...props }) {

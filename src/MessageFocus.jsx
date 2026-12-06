@@ -1,6 +1,7 @@
 import React,{cloneElement,useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Copy,X} from 'lucide-react';
+import {Copy,SmilePlus,X} from 'lucide-react';
+import {nativePlatform} from './native/runtime';
 import './message-focus.css';
 export const MESSAGE_HOLD_MS=750;
 
@@ -46,7 +47,7 @@ export default function MessageFocus({children,reactions,actions,copyText,label=
  function insideDialog(event){const dialog=event.target.closest('[role=dialog]');return dialog&&event.currentTarget.contains(dialog);}
  function start(event){
   if(insideDialog(event))return;
-  if(disabled||open||event.button!==0||event.isPrimary===false||event.target.closest('input,textarea,select,[contenteditable=true]'))return;
+  if(disabled||open||event.button!==0||event.isPrimary===false||event.target.closest('input,textarea,select,.native-reaction-button,[contenteditable=true]'))return;
   cancel();press.current={x:event.clientX,y:event.clientY,id:event.pointerId};
   const move=event=>{const p=press.current;if(p&&event.pointerId===p.id&&Math.hypot(event.clientX-p.x,event.clientY-p.y)>10)cancel();};
   const end=()=>cancel();
@@ -54,7 +55,11 @@ export default function MessageFocus({children,reactions,actions,copyText,label=
   unlisten.current=()=>{document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',end,true);document.removeEventListener('pointercancel',end,true);document.removeEventListener('scroll',end,true);window.removeEventListener('blur',end);};
   timer.current=setTimeout(()=>{cancel();guardHeldClick();setOpen(true);},MESSAGE_HOLD_MS);
  }
+ const reactionButton = !disabled && reactions && nativePlatform() === 'ios' &&
+  <button type="button" className="native-reaction-button icon-button" aria-label="React to message"
+    onClick={()=>{cancel();setOpen(true);}}><SmilePlus size={17}/></button>;
  const target=cloneElement(children,{
+  children:reactionButton ? <>{children.props.children}{reactionButton}</> : children.props.children,
   ref:source,className:`${children.props.className||''} ${disabled?'':'message-focus-target'}`,
   tabIndex:disabled?undefined:0,'aria-haspopup':disabled?undefined:'dialog','aria-description':disabled?undefined:'Hold for three quarters of a second, or press Enter, to open message options.',
   onPointerDownCapture:start,

@@ -13,6 +13,21 @@ test('three tabs, personal Birdhouses and private encrypted conversations work a
  await page.screenshot({path:info.outputPath('contacts-birdhouses.png'),fullPage:true});
  await tab(page,'Messages');await page.getByRole('button',{name:'Compose',exact:true}).click();await page.getByRole('button',{name:/New Message/}).click();await page.getByRole('dialog').getByRole('button').filter({has:page.getByText('Bob',{exact:true})}).click();await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByRole('textbox',{name:'Write a private message',exact:true}).fill('Just for Bob, with encryption.');await page.getByRole('button',{name:'Send private message',exact:true}).click();await expect(page.locator('.private-bubble')).toContainText('Just for Bob, with encryption.');
  await tab(peer,'Messages');await peer.getByRole('button',{name:'Open private conversation with Tree owner',exact:true}).click();await expect(peer.locator('.private-bubble')).toContainText('Just for Bob, with encryption.');
+ await expect(nav).toBeInViewport({ratio:1});
+ const draft=page.getByRole('textbox',{name:'Write a private message',exact:true});
+ await draft.click();
+ await expect(draft).toBeFocused();
+ await draft.fill('Hello world');
+ await draft.evaluate(input=>input.setSelectionRange(6,6));
+ const addEmoji=page.getByRole('button',{name:'Add emoji',exact:true});
+ const smile=page.getByRole('group',{name:'Emoji picker'}).getByRole('button',{name:'😊',exact:true});
+ if(info.project.use.hasTouch)await addEmoji.tap();else await addEmoji.click();
+ await expect.poll(()=>smile.locator('img').evaluate(image=>image.naturalWidth)).toBeGreaterThan(0);
+ if(info.project.use.hasTouch)await smile.tap();else await smile.click();
+ await expect(draft).toHaveValue('Hello 😊world');
+ await page.getByRole('button',{name:'Send private message',exact:true}).click();
+ await expect(peer.locator('.private-bubble').filter({hasText:'Hello 😊world'})).toBeVisible();
+
  const secret=Buffer.from('A private document for Bob');await page.locator('.private-composer input[type=file]').setInputFiles({name:'private.txt',mimeType:'text/plain',buffer:secret});await expect(page.locator('.private-pending')).toContainText('private.txt');await page.getByRole('textbox',{name:'Write a private message',exact:true}).fill('Private attachment');await page.getByRole('button',{name:'Send private message',exact:true}).click();await expect(peer.locator('.private-attachment')).toHaveAttribute('href',/^blob:/);
  await peer.getByRole('textbox',{name:'Write a private message',exact:true}).fill('A private reply');await peer.getByRole('button',{name:'Send private message',exact:true}).click();await expect(page.locator('.private-bubble').filter({hasText:'A private reply'})).toBeVisible();
  await page.screenshot({path:info.outputPath('private-chat.png'),fullPage:true});const cid=(await(await page.request.get('/api/private/conversations')).json()).conversations[0].id;await page.goto(`/?conversation=${cid}`);await expect(page.locator('.private-bubble').filter({hasText:'Just for Bob'})).toBeVisible();await page.getByRole('button',{name:'Edit your profile',exact:true}).click();await page.getByRole('button',{name:'Security',exact:true}).click();await page.getByRole('button',{name:'Use self-managed keys',exact:true}).click();await page.getByRole('checkbox',{name:'I saved my recovery key somewhere safe.',exact:true}).check();await page.getByRole('button',{name:'Enable self-managed encryption',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByRole('textbox',{name:'Write a private message',exact:true}).fill('A private message after a fresh key');await page.getByRole('button',{name:'Send private message',exact:true}).click();await expect(peer.locator('.private-bubble').filter({hasText:'A private message after a fresh key'})).toBeVisible();

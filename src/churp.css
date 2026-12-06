@@ -6,7 +6,7 @@
 @import '@fontsource/nunito/latin-800.css';
 
 :root {
-  font-family: 'Nunito Sans', sans-serif;
+  font-family: 'Nunito Sans', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
   color: #3d4434;
   background: #fbf8f1;
   --green: #5b783c;
@@ -280,6 +280,7 @@ input::placeholder, textarea::placeholder { color: #92917f; }
 .bird-in-transit .resident-bird { opacity: 0; }
 /* Release the transform after entry so chat dialogs are fixed to the viewport. */
 .chat-layout { animation: enter-nest var(--nest-entry-duration,1400ms) cubic-bezier(.2,.7,.25,1) backwards; }
+.pet-motion-off .chat-layout { animation: none; }
 @keyframes enter-nest { from { opacity: .25; transform: translateX(-56px); } to { opacity: 1; transform: translateX(0); } }
 .chat-heading h1:focus { outline: none; }
 
@@ -428,3 +429,9 @@ input::placeholder, textarea::placeholder { color: #92917f; }
  .chat-header-actions .icon-button{min-width:36px;min-height:36px}
 }
 @media(prefers-reduced-motion:reduce){.chat-header>.nest-back-button{transition:none}.nest-back-button:active{transform:none}}
+
+.composer-emoji { position:relative; display:inline-flex; }
+.composer-emoji .emoji-picker { left:-32px; bottom:calc(100% + 6px); z-index:22; }
+.emoji-picker button { font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif; touch-action:manipulation; }
+.emoji-artwork { width:1.15em; height:1.15em; object-fit:contain; display:inline-block; vertical-align:-.18em; }
+.emoji-picker .emoji-artwork,.reaction-quick .emoji-artwork,.reaction-emoji-grid .emoji-artwork { display:block; }

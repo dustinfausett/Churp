@@ -20,6 +20,24 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await d.getByRole('button',{name:'Share sheet',exact:true}).click();await expect(d).toHaveCount(0);await page.reload();await page.getByRole('button',{name:/Packing list Shared sheet/}).click();d=page.getByRole('dialog');await expect(d.getByLabel('Row 2, column 1',{exact:true})).toHaveValue('Water');await d.getByRole('button',{name:'Close',exact:true}).click();
   await page.getByRole('textbox',{name:'Write a message',exact:true}).fill('Read https://example.org/plans.');await page.getByRole('button',{name:'Send message',exact:true}).click();await page.getByRole('button',{name:'Open shared items',exact:true}).click();d=page.getByRole('dialog');await d.getByRole('button',{name:/^Links/}).click();await expect(d.getByRole('link',{name:'https://example.org/plans',exact:true})).toBeVisible();await d.getByRole('button',{name:'All shared items',exact:true}).click();await d.getByRole('button',{name:/^Sheets/}).click();await d.getByRole('button',{name:/Packing list Shared sheet/}).click();await expect(page.getByRole('dialog')).toHaveCount(1);await expect(page.getByLabel('Row 2, column 1',{exact:true})).toHaveValue('Water');await page.getByRole('button',{name:'Close',exact:true}).click();await page.getByRole('button',{name:'Close dialog',exact:true}).click();
   await page.getByRole('button',{name:'Open Nest calendar',exact:true}).click();await expect(page.locator('[aria-current="date"]')).toHaveCount(1);await expect(page.locator('[aria-current="date"]')).toHaveClass(/calendar-today/);await page.getByRole('button',{name:'Close dialog',exact:true}).click();
-  await page.getByRole('button',{name:'Edit your profile',exact:true}).click();await page.getByRole('button',{name:'My pet',exact:true}).click();await page.getByRole('checkbox',{name:'Animate my pet flying into Nests',exact:true}).uncheck();await page.getByRole('button',{name:'Save pet',exact:true}).click();expect((await(await page.request.get('/api/me')).json()).user.pet_animations).toBe(false);
+  await page.getByRole('button',{name:'Edit your profile',exact:true}).click();await page.getByRole('button',{name:'My pet',exact:true}).click();await page.getByRole('checkbox',{name:'Animate My Pet',exact:true}).uncheck();await expect.poll(async()=>(await(await page.request.get('/api/me')).json()).user.pet_animations).toBe(false);await expect(page.locator('.chat-layout')).toHaveCSS('animation-name','none');
+  const layout=await page.locator('.pet-animation-setting').evaluate(label=>{
+    const [checkbox,text]=[...label.children].map(node=>node.getBoundingClientRect());
+    return {gap:text.left-checkbox.right,within:text.right<=label.closest('.modal').getBoundingClientRect().right};
+  });
+  expect(layout.gap).toBeGreaterThanOrEqual(0);
+  expect(layout.gap).toBeLessThan(20);
+  expect(layout.within).toBe(true);
+  await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+  const draft=page.getByRole('textbox',{name:'Write a message',exact:true});
+  await draft.fill('Hello world');
+  await draft.evaluate(input=>input.setSelectionRange(6,6));
+  const emojiButton=page.getByRole('button',{name:'Add emoji',exact:true});
+  const emoji=page.getByRole('group',{name:'Emoji picker'}).getByRole('button',{name:'😊',exact:true});
+  if(info.project.use.hasTouch){await emojiButton.tap();await emoji.tap();}
+  else{await emojiButton.click();await emoji.click();}
+  await expect(draft).toHaveValue('Hello 😊world');
+  await page.getByRole('button',{name:'Send message',exact:true}).click();
+  await expect(page.locator('.message-bubble').filter({hasText:'Hello 😊world'})).toBeVisible();
   expect(errors).toEqual([]);
 });

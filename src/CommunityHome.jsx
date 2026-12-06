@@ -77,7 +77,7 @@ function GroupRow({ group: g, expanded, onToggle, onCalendar }) {
   </div>;
 }
 
-export default function CommunityHome({ community: c, birdId, search, onModal, onCircle, onRefresh, notify, expandedGroups, onToggleGroup, openingId }) {
+export default function CommunityHome({ community: c, birdId, animatePet, search, onModal, onCircle, onRefresh, notify, expandedGroups, onToggleGroup, openingId }) {
   const [localSearch, setSearch] = useState(''), [searchOpen, setSearchOpen] = useState(false), [optionsId, setOptionsId] = useState(null), [busy, setBusy] = useState(false), [confirmLeave, setConfirmLeave] = useState(false);
   const query = (localSearch || search).trim().toLowerCase();
   const matches = item => !query || item.name.toLowerCase().includes(query);
@@ -131,7 +131,7 @@ export default function CommunityHome({ community: c, birdId, search, onModal, o
     </div>;
   });
   return <div className="community-home circle-home compact-home">
-    <header className="community-banner"><Avatar name={c.name} id={c.avatar_id} size={56} /><div className="tree-banner-title"><h1>{c.name}</h1><span className="banner-perch"><span className="banner-branch-art" aria-hidden="true"/><PetFeeding key={birdId} birdId={birdId}/></span></div><div className="banner-actions"><CalendarButton label="Open Tree calendar" onClick={()=>onModal({kind:"calendar",scope:{type:"tree",id:c.id}})}/>
+    <header className="community-banner"><Avatar name={c.name} id={c.avatar_id} size={56} /><div className="tree-banner-title"><h1>{c.name}</h1><span className="banner-perch"><span className="banner-branch-art" aria-hidden="true"/><PetFeeding key={birdId} birdId={birdId} animatePet={animatePet}/></span></div><div className="banner-actions"><CalendarButton label="Open Tree calendar" onClick={()=>onModal({kind:"calendar",scope:{type:"tree",id:c.id}})}/>
       <button className="icon-button" aria-label="Search Branches and Nests" aria-expanded={searchOpen} onClick={() => { if (searchOpen) setSearch(''); setSearchOpen(!searchOpen); }}><Search size={19} /></button>
       {c.is_admin && <button className="icon-button" aria-label="Tree settings" onClick={() => onModal({kind:'space',type:'community',entity:c})}><Settings2 size={19} /></button>}
     </div></header>
