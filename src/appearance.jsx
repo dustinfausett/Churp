@@ -32,7 +32,7 @@ export function useAppearance(userId) {
       const daytime = now.getHours() >= 6 && now.getHours() < 18;
       const dark = mode === 'system' ? system.matches : mode === 'auto' ? !daytime : mode === 'dark';
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      if (isNative()) StatusBar.setStyle({style: dark ? Style.Light : Style.Dark}).catch(() => {});
+      if (isNative()) StatusBar.setStyle({style: dark ? Style.Dark : Style.Light}).catch(() => {});
       if (mode === 'auto') {
         const next = new Date(now);
         next.setHours(daytime ? 18 : now.getHours() < 6 ? 6 : 30, 0, 0, 0);
