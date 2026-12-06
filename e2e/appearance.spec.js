@@ -43,7 +43,7 @@ test('appearance follows the device by default and remembers the chosen mode', a
   await expect(pet.locator('.bird-grid [data-bird-id="blue"] image')).toHaveAttribute('href', /\.webp$/);
 });
 
-test('opening Invitations keeps mobile navigation visible and leaves the keyboard closed', async ({page}, info) => {
+test('blank invitation submission and dismissal keep mobile navigation available', async ({page}, info) => {
   test.skip(info.project.name === 'desktop', 'Uses the mobile navigation drawer');
   const registration = await page.request.post('/api/auth/register', {data: {
     birth_date: '1990-01-01',
@@ -56,6 +56,28 @@ test('opening Invitations keeps mobile navigation visible and leaves the keyboar
   await page.getByRole('button', {name: 'Open navigation', exact: true}).click();
   await page.locator('.sidebar').getByRole('button', {name: 'Invitations', exact: true}).click();
   const dialog = page.getByRole('dialog', {name: 'Invitations'});
-  await expect(dialog.getByRole('textbox', {name: 'Invitation link or code'})).not.toBeFocused();
-  await expect(page.getByRole('navigation', {name: 'Main navigation'})).toBeInViewport({ratio: 1});
+  const code = dialog.getByRole('textbox', {name: 'Invitation link or code'});
+  const nav = page.getByRole('navigation', {name: 'Main navigation'});
+  const submissions = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/invitations/accept') submissions.push(request);
+  });
+  await expect(code).not.toBeFocused();
+  await dialog.getByRole('button', {name: 'Accept invitation', exact: true}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Enter an invitation link or code.');
+  await expect(code).not.toBeFocused();
+  await expect(nav).toBeInViewport({ratio: 1});
+  expect(submissions).toHaveLength(0);
+
+  // Keep the viewport shortened after dismissal, as it is during keyboard closing.
+  await code.focus();
+  await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    Object.defineProperty(viewport, 'height', {configurable: true, value: innerHeight - 300});
+    viewport.dispatchEvent(new Event('resize'));
+  });
+  await expect(nav).toBeVisible();
+  await dialog.getByRole('button', {name: 'Close dialog'}).click();
+  await nav.getByRole('button', {name: 'Messages', exact: true}).click();
+  await expect(nav.getByRole('button', {name: 'Messages', exact: true})).toHaveAttribute('aria-current', 'page');
 });

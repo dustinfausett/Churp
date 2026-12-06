@@ -41,9 +41,9 @@ export function Modal({ title, subtitle, children, onClose, wide = false, focusI
     </section>
   </div>;
 }
-export function Form({ children, onSubmit, submit = 'Save changes', footer, className = '', disabled = false }) {
+export function Form({ children, onSubmit, submit = 'Save changes', footer, className = '', disabled = false, noValidate = false }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  return <form className={`form ${className}`} onSubmit={async e => {
+  return <form className={`form ${className}`} noValidate={noValidate} onSubmit={async e => {
     e.preventDefault(); if (busy || disabled) return; setBusy(true); setError('');
     try { await onSubmit(new FormData(e.currentTarget)); } catch (err) { setError(err.message); } finally { setBusy(false); }
   }}>

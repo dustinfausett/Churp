@@ -8,11 +8,11 @@ export function keyboardIsOpen({mobile,editing,baseline,height,scale=1,previous=
 }
 const textInput=element=>element?.tagName==='TEXTAREA'||element?.isContentEditable||element?.tagName==='INPUT'&&!['button','submit','reset','checkbox','radio','range','color','file','hidden','date','time','datetime-local'].includes(element.type);
 export default function useMobileKeyboard(){
- const [layout,setLayout]=useState({open:false,height:0,top:0});
+ const [layout,setLayout]=useState({composing:false,height:0,top:0});
  useEffect(()=>{
   if(!isMobileMessagingDevice())return;
   const viewport=window.visualViewport,nativeApp=isNative();let baseline=Math.max(window.innerHeight,viewport?.height||0),open=false,frame,nativeOpen=false;
-  function measure(){const height=viewport?.height||window.innerHeight,editing=!!textInput(document.activeElement),scale=viewport?.scale||1;if(!open&&!editing)baseline=Math.max(baseline,window.innerHeight,height);open=nativeApp ? nativeOpen : keyboardIsOpen({mobile:true,editing,baseline,height,scale,previous:open});setLayout({open,height,top:viewport?.offsetTop||0});}
+  function measure(){const height=viewport?.height||window.innerHeight,editing=!!textInput(document.activeElement),scale=viewport?.scale||1;if(!open&&!editing)baseline=Math.max(baseline,window.innerHeight,height);open=nativeApp ? nativeOpen : keyboardIsOpen({mobile:true,editing,baseline,height,scale,previous:open});setLayout({composing:open&&document.activeElement?.matches('.composer textarea, .private-composer textarea'),height,top:viewport?.offsetTop||0});}
   const update=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(measure);},rotate=()=>{baseline=Math.max(window.innerHeight,viewport?.height||0);update();};
   const resume=()=>{if(!textInput(document.activeElement))nativeOpen=false;update();};window.addEventListener('churp-native-resume',resume);
   const native=event=>{nativeOpen=!!event.detail.open;update();};window.addEventListener('churp-native-keyboard',native);
