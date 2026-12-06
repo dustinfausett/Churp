@@ -52,7 +52,7 @@ test('compact Tree home, Branch navigation, photos, and menu details', async ({ 
   await expect(page.getByRole('heading',{name:'Family plans',exact:true})).toBeVisible();
   const back=page.getByRole('button',{name:'Back to Tree',exact:true});
   await expect(back).toBeVisible();
-  await expect(back.locator('img')).toHaveAttribute('src','/brand/navigation/back-sign.png');
+  await expect(back.locator('img')).toHaveAttribute('src','/brand/navigation/back-sign.webp');
   await expect.poll(()=>back.locator('img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   const header=await page.locator('.chat-header').evaluate(el=>{const back=el.querySelector('.nest-back-button').getBoundingClientRect(),avatar=el.querySelector(':scope > .avatar').getBoundingClientRect();return {backRight:back.right,avatarLeft:avatar.left,width:back.width,height:back.height};});
   expect(header.backRight).toBeLessThanOrEqual(header.avatarLeft);expect(header.width).toBeGreaterThanOrEqual(44);expect(header.height).toBeGreaterThanOrEqual(44);

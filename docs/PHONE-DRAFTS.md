@@ -8,7 +8,7 @@ Twilio/provider sending is retired. Production forces the old SMS integration to
 
 The review shows exactly how many messages go through Churp and how many become phone drafts. Churp recipients retain the usual per-person send results and idempotent retries. Phone results say **Phone draft ready** or **Phone reminder scheduled**, never Sent. Phone drafts are saved first with an idempotent request ID; a failed in-app send does not create duplicate phone drafts when retried. Churp sends and phone reminders are separate saved operations; editing one later does not change the other.
 
-Tree filters apply to known Churp memberships and supply invitation context for phone contacts. Unlinked saved phone contacts have no known Tree/Nest membership: they can appear under Contacts/Birdhouses when a Tree is selected, but a Nest filter excludes them. Phone numbers are never guessed into Churp identities.
+Tree filters apply to known Churp memberships and supply the Tree name for phone drafts. Unlinked saved phone contacts have no known Tree/Nest membership: they can appear under Contacts/Birdhouses when a Tree is selected, but a Nest filter excludes them. Phone numbers are never guessed into Churp identities.
 
 ## Enter and new lines
 
@@ -22,7 +22,7 @@ Churp messages are personalized in the browser before each independently encrypt
 
 ## Phone handoff
 
-Open **Messages → Phone drafts**, or select **Open phone drafts** in the compose results. Saved cards survive refresh and device changes. Review a recipient to see the complete text, their phone number, the sender's name and the short Tree invitation (or Churp sign-in URL when no Tree was selected). Tree invitations reuse Churp's existing service, including member-invitation admin approval and admin invitation privileges. A fresh invitation is made at review so a future reminder does not reuse an expired original link.
+Open **Messages → Phone drafts**, or select **Open phone drafts** in the compose results. Saved cards survive refresh and device changes. Review a recipient to see the complete text, their phone number, the sender’s name and the selected Tree name. Churp keeps any links you type into the message.
 
 **Open in Messages** is a directly tapped `sms:` link with **one recipient only**, using the iOS/Android body separator. The phone's messaging app selects its configured sending account/number. The user reviews it and taps Send. Churp cannot silently send, pick the user's SIM/account, attach files through this link, or observe sending, cancellation, delivery, reading or replies. The phone/app decides whether it uses SMS, RCS or iMessage. Replies stay in that app. Copy message, Copy number and selectable text provide fallbacks on desktop or unsupported browsers.
 
@@ -40,6 +40,6 @@ The additive `phone_drafts` table holds encrypted payloads, owner/idempotency ID
 
 ## Validation and deployment
 
-`tests/phone-drafts.test.js` covers one-recipient URI encoding, Unicode/newlines, persistence, encrypted storage, idempotency, owner isolation, reminders, edits/cancellation, fresh invitations, revoked permissions, changed numbers, linked/youth exclusion and production provider disablement. `e2e/sms.spec.js` now covers the replacement flow: real encrypted Churp fan-out, separate phone handoffs, honest states, copying, saved drafts and scheduled reminders. Tests intercept external app launches and never send a real text. Check actual iPhone Home Screen/Safari and Android messaging apps after deployment; browser emulation cannot establish how a phone's messaging app handles its URI.
+`tests/phone-drafts.test.js` covers one-recipient URI encoding, Unicode/newlines, persistence, encrypted storage, idempotency, owner isolation, reminders, edits/cancellation, phone handoffs without generated invitations, revoked permissions, changed numbers, linked/youth exclusion and production provider disablement. `e2e/sms.spec.js` now covers the replacement flow: real encrypted Churp fan-out, separate phone handoffs, honest states, copying, saved drafts and scheduled reminders. Tests intercept external app launches and never send a real text. Check actual iPhone Home Screen/Safari and Android messaging apps after deployment; browser emulation cannot establish how a phone's messaging app handles its URI.
 
 Deploy normally. No Twilio environment variables are needed. They may be removed separately from Railway; leaving them present does not enable provider sending. To stop a Twilio number's rental charges, release it in Twilio separately after reviewing that account's active resources.

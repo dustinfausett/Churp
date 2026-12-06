@@ -3,7 +3,7 @@ import {getBird} from '../shared/birds';
 import {birdFrame} from './birdArtwork';
 
 export const FEED_DURATION=3800;
-export const FOOD_ART='/brand/pets/feeding-food.png';
+export const FOOD_ART='/brand/pets/feeding-food.webp';
 // Mouth and feet positions in the original, unmodified perched artwork.
 const pets={
  blue:{food:'seeds',label:'golden seeds',mouth:[371,214],feet:[256,440]},

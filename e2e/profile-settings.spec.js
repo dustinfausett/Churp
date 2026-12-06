@@ -15,7 +15,7 @@ test('compact settings separates avatars, pets, account security and notificatio
  await page.screenshot({path:info.outputPath('settings-menu.png'),fullPage:true});
  await dialog.getByRole('button',{name:'Profile & avatar',exact:true}).click();
  await expect(dialog.getByRole('radio')).toHaveCount(20);await expect(dialog.getByRole('radio',{name:'Parrot',exact:true})).toBeEnabled();await expect(dialog.getByRole('radio',{name:'Bluebird',exact:true})).toBeChecked();
- await expect.poll(()=>page.evaluate(async()=>{const image=new Image();image.src='/brand/avatars/churp-portraits.png';await image.decode();return image.naturalWidth;})).toBe(1254);
+ await expect.poll(()=>page.evaluate(async()=>{const image=new Image();image.src='/brand/avatars/churp-portraits.webp';await image.decode();return image.naturalWidth;})).toBe(1254);
  await dialog.locator('.avatar-picker').screenshot({path:info.outputPath('twenty-bird-avatars.png')});
  await dialog.getByRole('radio',{name:'Parrot',exact:true}).check();await dialog.getByRole('textbox',{name:'Display name',exact:true}).fill('New bird friend');await dialog.getByRole('button',{name:'Save profile',exact:true}).click();await expect(dialog).toHaveCount(0);
  await expect(page.locator('.profile-button [data-avatar-choice]')).toHaveAttribute('data-avatar-choice','parrot');await expect(page.locator('.banner-bird [data-bird-id]')).toHaveAttribute('data-bird-id','blue');

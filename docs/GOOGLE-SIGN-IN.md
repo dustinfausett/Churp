@@ -5,7 +5,7 @@ Google sign-in is optional. Username/password sign-in stays available. Churp use
 ## Google Cloud
 
 1. Create/select the Churp project in Google Cloud → Google Auth Platform.
-2. Branding: app name **Churp**, support/developer contact **churptree@gmail.com**, homepage **https://churptree.com**, privacy **https://churptree.com/privacy**, terms **https://churptree.com/terms**, authorized domain **churptree.com**. The square upload logo is `public/brand/churp-google-logo.png` (768 × 768 PNG, under 1 MB).
+2. Branding: app name **Churp**, support/developer contact **churptree@gmail.com**, homepage **https://churptree.com**, privacy **https://churptree.com/privacy**, terms **https://churptree.com/terms**, authorized domain **churptree.com**. The square upload logo is `public/brand/churp-google-logo.webp` (768 × 768 PNG, under 1 MB).
 3. Audience: **External**, initially **Testing**. Add the Google accounts being used for the pilot as test users. Keep production rollout separate from the initial test. Google's identity-only scope rules may differ from its restrictions for additional APIs; do not add sensitive scopes just to enable sign-in.
 4. Clients → Create client → **Web application**, name **Churp Web**. Authorized JavaScript origin: **https://app.churptree.com** (no path). Leave authorized redirect URIs empty: this integration uses a JavaScript callback.
 5. Copy the **Client ID** ending in `.apps.googleusercontent.com`. Churp does not need the client secret. There is no need to activate the paid Google Cloud free-trial offer for basic Google sign-in.

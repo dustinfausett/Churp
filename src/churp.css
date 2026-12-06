@@ -235,7 +235,7 @@ input::placeholder, textarea::placeholder { color: #92917f; }
 .tree-banner-title { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .tree-banner-title>h1 { flex: 0 1 auto; min-width: 0; font-size: 28px; line-height: 1.25; color: #49632f; font-weight: 800; overflow-wrap: anywhere; text-shadow: 0 1px 10px #e5edcfee; position: relative; z-index: 1; }
 .banner-perch { position: relative; display: block; width: 88px; height: 70px; flex-shrink: 0; pointer-events: none; }
-.banner-branch-art { position: absolute; left: -200px; bottom: -52px; width: 320px; height: 130px; z-index: -1; background: url('/brand/churp-branch.png') right center / auto 130px no-repeat; opacity: .8; mask-image: linear-gradient(to right,transparent 0%,#0001 25%,#000 83%); }
+.banner-branch-art { position: absolute; left: -200px; bottom: -52px; width: 320px; height: 130px; z-index: -1; background: url('/brand/churp-branch.webp') right center / auto 130px no-repeat; opacity: .8; mask-image: linear-gradient(to right,transparent 0%,#0001 25%,#000 83%); }
 .community-banner>.avatar, .banner-actions { position: relative; z-index: 1; }
 .banner-actions { align-self: stretch; justify-content: center; background: #e5edcfb8; border-radius: 20px; }
 .banner-bird { position: absolute; width: 104px; height: 104px; left: -8px; top: -19px; pointer-events: none; }

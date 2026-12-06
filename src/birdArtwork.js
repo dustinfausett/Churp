@@ -29,5 +29,5 @@ export function birdFrame(bird, pose) {
   const clip = bird.id==='goose' ? (col===1?'M414 109H860V320H814V612H414Z':col===2?'M860 200H1254V660H810V330H860Z':null) : bird.id !== 'hummingbird' ? null : col === 1
     ? 'M326 945H626V1008H670V1040H626V1201H326Z'
     : col === 2 ? 'M670 998H966V1208H623V1044H670Z' : null;
-  return { src:HOLIDAY_ART[bird.id]?.src || `/brand/birds/${bird.collection}.png`, x:left-2, y:top-2, width:right-left+4, height:bottom-top+4, clip };
+  return { src:HOLIDAY_ART[bird.id]?.src || `/brand/birds/${bird.collection}.webp`, x:left-2, y:top-2, width:right-left+4, height:bottom-top+4, clip };
 }

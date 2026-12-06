@@ -29,7 +29,7 @@ test('header Nest opens the encrypted shared library with newest-first pictures,
   const older=await share([file('older.pdf','application/pdf',pdf),file('oldest.png','image/png',png)],'First shared items');
   await poll('Earlier plans');
   const ballot=page.getByRole('button',{name:'Open poll: Earlier plans',exact:true});
-  await expect(ballot.locator('img')).toHaveAttribute('src','/brand/activities/poll-ballot.png');
+  await expect(ballot.locator('img')).toHaveAttribute('src','/brand/activities/poll-ballot.webp');
   await ballot.click();await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.locator('.envelope-open,.envelope-closed')).toHaveCount(0);
   await page.getByRole('button',{name:'Close dialog',exact:true}).click();

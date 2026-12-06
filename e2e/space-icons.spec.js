@@ -11,7 +11,7 @@ test('Tree, Branch and Nest artwork keeps privacy locks and hidden Nest access',
   const nested = await create({ name: 'Hidden family plans', private: true, subcommunity_id: branch.id });
   await create({ name: 'Daily news' });
   for (const nest of [root, nested]) await page.request.patch(`/api/groups/${nest.id}/membership`, { data: { marked_unread: true } });
-  const artwork = page.waitForResponse(r => r.url().endsWith('/brand/previews/churp-tree-nest-icons.png'));
+  const artwork = page.waitForResponse(r => r.url().endsWith('/brand/previews/churp-tree-nest-icons.webp'));
   await page.goto('/');
   expect((await artwork).ok()).toBeTruthy();
   await page.getByRole('button', { name: 'Open Branch Family life', exact: true }).click();

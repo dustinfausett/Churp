@@ -651,7 +651,7 @@ export function createApp(options = {}) {
     refresh(entity.community_id); res.json({ ok: true });
   });
   const invitations=installInvitations({app,db,appUrl,testing:options.testing,transaction,membership,communityAdmin,groupAdmin,group,joinParent,refresh,refreshUser});
-  const phoneDrafts=installPhoneDrafts({app,db,dataDir,appUrl,family,membership,group,groupAdmin,invitations,transaction,refreshUser,testing:options.testing,now:options.testing&&options.phoneDraftNow?options.phoneDraftNow:Date.now,autoProcess:!(options.testing&&options.phoneDraftAutoProcess===false),notifyReady:(uid,id)=>notifyDevice(uid,{title:'Your phone text drafts are ready',body:'Open Churp to review and send them from your phone.',url:'/?phone_texts=1'},null,{channel:'phone-draft',messageId:id})});
+  const phoneDrafts=installPhoneDrafts({app,db,dataDir,family,membership,group,groupAdmin,transaction,refreshUser,testing:options.testing,now:options.testing&&options.phoneDraftNow?options.phoneDraftNow:Date.now,autoProcess:!(options.testing&&options.phoneDraftAutoProcess===false),notifyReady:(uid,id)=>notifyDevice(uid,{title:'Your phone text drafts are ready',body:'Open Churp to review and send them from your phone.',url:'/?phone_texts=1'},null,{channel:'phone-draft',messageId:id})});
   sms.installAuthenticated({family,membership,group,groupAdmin,invitations,notifySms:(uid,context)=>notifyDevice(uid,{title:'New phone text on Churp',body:'You have a new phone text.',url:'/?phone_texts=1'},{channel:'sms',sender_name:context.senderName,text:previewText(context.text)},{channel:'sms',messageId:context.id})});
   app.post('/api/groups/:id/join', (req, res) => {
     const g = visibleCircle(req.user.id, req.params.id);

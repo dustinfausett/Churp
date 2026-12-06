@@ -16,12 +16,13 @@ export function Avatar({ name = '?', id, birdId, portrait, size = 40, className 
     {portrait ? <AvatarPortrait choice={portrait}/> : birdId ? <Bird birdId={birdId} className="avatar-bird"/> : id ? <img src={isNative()?photo||undefined:`/api/files/${id}`} alt="" /> : name.trim().split(/\s+/).slice(0,2).map(x => x[0]).join('').toUpperCase()}
   </span>;
 }
-export function Modal({ title, subtitle, children, onClose, wide = false }) {
+export function Modal({ title, subtitle, children, onClose, wide = false, focusInput = true, backdropClass = '' }) {
   const ref = useRef(),titleId=useId();
   useEffect(() => {
     const previous = document.activeElement;
     const focusable = () => [...ref.current.querySelectorAll('button,input,textarea,select,a[href]')].filter(x => !x.disabled && x.offsetParent !== null);
-    (focusable().find(x => x.tagName === 'INPUT') || focusable()[0])?.focus();
+    const items = focusable();
+    ((focusInput && items.find(x => x.tagName === 'INPUT')) || items[0])?.focus();
     const key = e => {
       if (e.key === 'Escape') onClose();
       if (e.key === 'Tab') {
@@ -33,7 +34,7 @@ export function Modal({ title, subtitle, children, onClose, wide = false }) {
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('keydown', key); previous?.focus(); };
   }, []);
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+  return <div className={`modal-backdrop ${backdropClass}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <section className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
       <button className="icon-button modal-close" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>
       <h2 id={titleId}>{title}</h2>{subtitle && <p className="muted modal-subtitle">{subtitle}</p>}{children}

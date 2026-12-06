@@ -25,9 +25,9 @@ The server sends `visible_birds`, `unlocked_birds` and seasonal date labels to t
 
 ## Artwork and motion
 
-`public/brand/pets/feeding-food.png` is the original transparent image generated for this feature on October 27, 2026, using Churp's existing bird collections as style references. Its six props are a woven seed dish, berry dish, fruit dish, treat dish, nectar flower and a single grain. The source sheet is 1254 × 1254 RGBA. `PetFeeding.jsx` displays clipped SVG views of the intact image and uses small crops for matching bites. The sheet is checked into GitHub and served with the app.
+`public/brand/pets/feeding-food.webp` is the optimized transparent artwork generated for this feature on October 27, 2026, using Churp's existing bird collections as style references. Its six props are a woven seed dish, berry dish, fruit dish, treat dish, nectar flower and a single grain. The source sheet is 1254 × 1254 RGBA. `PetFeeding.jsx` displays clipped SVG views of the intact image and uses small crops for matching bites. The sheet is checked into GitHub and served with the app.
 
-`public/brand/birds/christmas.png` is the original 1254 × 1254 transparent sheet generated in the same style: the Santa bird perched, wings up, wings down and landing, plus a candy-cane dish and an individual candy cane. It is stored intact. `birdArtwork.js` supplies pose crops; feeding uses the same smooth motion and a candy-cane bite from this sheet.
+`public/brand/birds/christmas.webp` is the optimized transparent sprite sheet generated in the same style: the Santa bird perched, wings up, wings down and landing, plus a candy-cane dish and an individual candy cane. It is stored intact. `birdArtwork.js` supplies pose crops; feeding uses the same smooth motion and a candy-cane bite from this sheet.
 
 `valentine.png`, `st-patrick.png`, `independence.png`, `halloween.png` and `thanksgiving.png` in the same directory are the five original generated transparent sheets. Each contains perched, wings-up, wings-down and landing poses, a treat dish and a matching single bite. `src/holidayArtwork.js` holds SVG viewports and beak/feet anchors, shared by the existing flight and feeding renderers. All six source PNGs are stored intact in GitHub.
 
@@ -41,4 +41,4 @@ Only one feeding runs at a time. Animations stop cleanly on resize, a motion pre
 
 ## Secret Goose
 
-The Goose is hidden from the pet picker until that account enters `Goose` in **Your corner → My pet → Unlock with a code**. The normal collection code does not unlock it. The account-specific unlock persists across sign-ins and restarts, and selection is enforced by the server. Once unlocked it is available year-round, flies into Nests, and eats generated lettuce and peas with the existing smooth feeding animation. `public/brand/birds/goose.png` is the original generated atlas, stored intact in GitHub.
+The Goose is hidden from the pet picker until that account enters `Goose` in **Your corner → My pet → Unlock with a code**. The normal collection code does not unlock it. The account-specific unlock persists across sign-ins and restarts, and selection is enforced by the server. Once unlocked it is available year-round, flies into Nests, and eats generated lettuce and peas with the existing smooth feeding animation. `public/brand/birds/goose.webp` is the original generated atlas, stored intact in GitHub.

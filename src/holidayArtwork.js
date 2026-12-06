@@ -8,4 +8,4 @@ export const HOLIDAY_ART = {
  halloween:{frames:[[26,141,387,622],[426,127,809,582],[816,165,1241,599],[33,682,460,1130]],dish:[491,844,408,290],bite:[996,906,156,201],food:'candycorn',label:'candy corn',mouth:[375,347],feet:[232,610]},
  thanksgiving:{frames:[[24,156,384,608],[430,158,815,596],[824,201,1253,611],[22,707,448,1139]],dish:[452,835,432,300],bite:[968,904,233,202],food:'pumpkinpie',label:'pumpkin pie',mouth:[372,337],feet:[232,597]},
 };
-for(const [id,art] of Object.entries(HOLIDAY_ART))art.src=`/brand/birds/${id}.png`;
+for(const [id,art] of Object.entries(HOLIDAY_ART))art.src=`/brand/birds/${id}.webp`;

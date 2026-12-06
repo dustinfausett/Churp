@@ -9,7 +9,7 @@ import { phoneDraftText } from '../shared/phone-drafts.js';
 import { nestRecipientIds } from './recipient-scopes.js';
 import { personalizeMessage } from '../shared/personalization.js';
 
-export function installPhoneDrafts({ app, db, dataDir, appUrl, family, membership, group, groupAdmin, invitations, transaction, refreshUser, notifyReady, testing, now = Date.now, autoProcess = true }) {
+export function installPhoneDrafts({ app, db, dataDir, family, membership, group, groupAdmin, transaction, refreshUser, notifyReady, testing, now = Date.now, autoProcess = true }) {
   const one = (sql, ...a) => db.prepare(sql).get(...a), all = (sql, ...a) => db.prepare(sql).all(...a), run = (sql, ...a) => db.prepare(sql).run(...a);
   const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
   const vault = keyVault(dataDir, !!one('SELECT 1 FROM phone_drafts LIMIT 1') || !!one('SELECT 1 FROM e2ee_managed_keys LIMIT 1'));
@@ -82,17 +82,14 @@ export function installPhoneDrafts({ app, db, dataDir, appUrl, family, membershi
     if(old.series_id){run('UPDATE phone_draft_series SET active=0 WHERE id=? AND owner_id=?',old.series_id,req.user.id);run('UPDATE phone_drafts SET cancelled_at=?,version=version+1 WHERE series_id=? AND ready_at>=?',now(),old.series_id,now());}
     run('UPDATE phone_drafts SET cancelled_at=?,version=version+1 WHERE id=?', now(), old.id); refreshUser(req.user.id); res.json(view(owned(old.id, req.user.id)));
   });
-  app.post('/api/phone-drafts/:id/prepare', limited, async (req, res) => {
-    let row = owned(req.params.id, req.user.id); if (row.cancelled_at || row.ready_at > now()) fail(409, 'This phone draft is cancelled or not due yet.');
+  app.post('/api/phone-drafts/:id/prepare', limited, (req, res) => {
+    const row = owned(req.params.id, req.user.id); if (row.cancelled_at || row.ready_at > now()) fail(409, 'This phone draft is cancelled or not due yet.');
     const packet = open(row), r = packet.recipients.find(r => r.contact_id === req.body.contact_id) || fail(404, 'Recipient not found in this draft.');
     if (['done', 'skipped'].includes(r.state)) fail(409, 'This recipient is already finished.');
-    contact(req.user.id, packet, r);
-    const invitation = packet.tree_id ? await invitations.createForText(req.user.id, packet.tree_id) : new URL('/', appUrl).href;
-    row = owned(row.id, req.user.id);
-    if (row.cancelled_at || row.version !== req.body.expected_version) fail(409, 'This phone draft changed. Refresh it before opening.');
+    if (row.version !== req.body.expected_version) fail(409, 'This phone draft changed. Refresh it before opening.');
     contact(req.user.id, packet, r);
     const senderName = one('SELECT name FROM users WHERE id=?', req.user.id).name, treeName = packet.tree_id ? one('SELECT name FROM communities WHERE id=?', packet.tree_id)?.name : null;
-    res.json({ contact_id: r.contact_id, name: r.name, phone: r.phone, text: phoneDraftText(packet.personalization==='first-name'?personalizeMessage(birdWords(packet.body),r.name):birdWords(packet.body), senderName, treeName, invitation), version: row.version });
+    res.json({ contact_id: r.contact_id, name: r.name, phone: r.phone, text: phoneDraftText(packet.personalization==='first-name'?personalizeMessage(birdWords(packet.body),r.name):birdWords(packet.body), senderName, treeName), version: row.version });
   });
   app.patch('/api/phone-drafts/:id/recipient', limited, (req, res) => {
     const row = owned(req.params.id, req.user.id); if (row.cancelled_at || row.ready_at > now()) fail(409, 'This draft is not available to send.');

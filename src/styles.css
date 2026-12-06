@@ -54,8 +54,8 @@
   /* Sixteen-pixel fields prevent automatic zoom while typing on iOS. */
   input,textarea,select,.auth-form-wrap .field input,.modal .field input,.modal .field textarea,.modal .field select,.composer>textarea,.sidebar-search input,.chat-search>input{font-size:16px}
   .icon-button{min-width:44px;min-height:44px}
-  .sidebar{top:calc(62px + env(safe-area-inset-top));bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left)}
-  .mobile-scrim{top:calc(62px + env(safe-area-inset-top))}
+  .sidebar{top:calc(var(--app-header-height,62px) + env(safe-area-inset-top));bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left)}
+  .mobile-scrim{top:calc(var(--app-header-height,62px) + env(safe-area-inset-top))}
   .modal-backdrop{padding-top:max(15px,env(safe-area-inset-top));padding-bottom:max(15px,env(safe-area-inset-bottom))}
   .modal{max-height:calc(100dvh - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
   .toast{margin-bottom:env(safe-area-inset-bottom)}
@@ -72,3 +72,8 @@
 /* Groups expand in the Community list; child Circles retain their chat controls. */
 .group-branch{min-width:0}.group-row-chevron{transition:transform .18s ease}.group-row-chevron.expanded{transform:rotate(90deg)}.group-children{margin:8px 0 5px 24px;padding-left:12px;border-left:2px solid #dbe6d0;min-width:0}.inline-group-actions{display:flex;align-items:center;gap:18px;padding:5px 6px 2px;flex-wrap:wrap}.inline-group-actions>.text-button{min-height:40px;font-size:12px}.inline-group-actions>.icon-button{margin-left:auto}.group-children .list-empty{padding:8px 3px}
 @media(max-width:640px){.group-children{margin-left:14px;padding-left:8px}.group-children .circle-open{gap:9px;padding-left:10px}.group-children .row-avatar>.avatar{width:42px!important;height:42px!important;font-size:14px!important}.group-children .circle-name{font-size:14px}.inline-group-actions{gap:14px;padding-left:3px}.inline-group-actions>.text-button{font-size:11px}}
+
+@media (max-width:640px) {
+  .churp-ios { --app-header-height: 54px; }
+  .churp-ios .topbar .churp-logo { height: 41px; }
+}

@@ -82,7 +82,7 @@ test('Nest feedback, bird flight, keyboard return and reduced motion',async({pag
   const nest=(await (await page.request.post(`/api/communities/${tree.id}/circles`,{data:{name:'Morning songs'}})).json()).group;
   await page.goto('/');
   await expect(page.locator('.banner-bird')).toBeVisible();
-  await expect(page.locator('.banner-bird image')).toHaveAttribute('href','/brand/previews/churp-bird-poses.png');
+  await expect(page.locator('.banner-bird image')).toHaveAttribute('href','/brand/previews/churp-bird-poses.webp');
   await expect(page.locator('.banner-bird [data-bird-pose]')).toHaveAttribute('data-bird-pose','perched');
   const title=await page.locator('.tree-banner-title h1').boundingBox();
   const perch=await page.locator('.banner-perch').boundingBox();
@@ -105,7 +105,7 @@ test('Nest feedback, bird flight, keyboard return and reduced motion',async({pag
   await expect(page.locator('.group-row .circle-row-content')).toHaveCSS('background-color','rgb(233, 238, 219)');
   await expect(page.locator('.circle-row:not(.group-row) .circle-row-content')).toHaveCSS('background-color','rgb(238, 227, 211)');
   await expect(page.locator('.banner-branch-art')).toHaveCSS('background-image',/churp-branch/);
-  const naturalWidth=await page.evaluate(async()=>{const img=new Image();img.src='/brand/churp-branch.png';await img.decode();return img.naturalWidth;});expect(naturalWidth).toBeGreaterThan(1000);
+  const naturalWidth=await page.evaluate(async()=>{const img=new Image();img.src='/brand/churp-branch.webp';await img.decode();return img.naturalWidth;});expect(naturalWidth).toBeGreaterThan(1000);
   await page.screenshot({path:info.outputPath('branch-and-bird-home.png'),fullPage:true});
   // Observe short feedback phases without depending on a test runner's click latency.
   await page.evaluate(()=>{
@@ -129,7 +129,7 @@ test('Nest feedback, bird flight, keyboard return and reduced motion',async({pag
   await expect(page.locator('.bird-flight')).toHaveCount(0);
   await expect(page.locator('.chat-heading h1')).toBeFocused();
   await expect(page.locator('.resident-bird')).toHaveCSS('opacity','1');
-  await expect(page.locator('.resident-bird image')).toHaveAttribute('href','/brand/previews/churp-bird-poses.png');
+  await expect(page.locator('.resident-bird image')).toHaveAttribute('href','/brand/previews/churp-bird-poses.webp');
   await page.screenshot({path:info.outputPath('bird-at-nest.png'),fullPage:true});
   if(info.project.name!=='desktop')await page.getByRole('button',{name:'Back to Tree',exact:true}).click();
   else await page.getByRole('button',{name:'Tree home',exact:true}).click();

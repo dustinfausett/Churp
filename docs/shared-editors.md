@@ -12,7 +12,7 @@ The calendar marks the device's current local date in theme green. Your corner â
 
 ## Artwork
 
-Generated using the built-in imagegen tool. Assets: `public/brand/activities/document.png` and `public/brand/activities/sheet.png`, both transparent PNGs.
+Generated using the built-in imagegen tool. Assets: `public/brand/activities/document.webp` and `public/brand/activities/sheet.webp`, both transparent WebP images.
 
 Document prompt: Create one app menu icon for Churp: a shared DOCUMENT. Single upright cream paper sheet with folded top-right corner, three broad olive-green writing lines, a tiny sage leaf detail at lower right. Warm friendly hand-painted flat illustration, softly rounded edges, minimal texture, clear silhouette readable at 32 pixels. Palette dark olive #4b632f, sage #a3ad88, warm cream #fcfaf3, muted golden beige. Centered isolated icon, generous transparent padding, genuinely transparent background. No text, letters, watermark, border, shadow or surrounding scene. Square image.
 

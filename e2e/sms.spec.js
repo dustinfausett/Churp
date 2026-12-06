@@ -34,7 +34,7 @@ test('one composition sends privately in Churp and prepares separate personal-ph
     await d.locator('.phone-draft-recipients article').filter({ hasText: 'Phone Avery' }).getByRole('button', { name: 'Review phone text', exact: true }).click();
     const link = d.getByRole('link', { name: 'Open in Messages', exact: true }), href = await link.getAttribute('href');
     expect(href).toMatch(/^sms:\+12025550123[?&]body=/); expect(href).not.toContain('+12025550124');
-    const text = decodeURIComponent(href.split('body=')[1]); expect(text).toContain(message); expect(text).toContain('Party planner · Birthday Tree'); expect(text).toMatch(/Join us on Churp: http:\/\/127\.0\.0\.1:3101\/i\/[A-Z2-9]{10}/); expect(text).not.toContain('Reply STOP');
+    const text = decodeURIComponent(href.split('body=')[1]); expect(text).toContain(message); expect(text).toContain('Party planner · Birthday Tree'); expect(text).not.toMatch(/Join us on Churp|https?:/); expect(text).not.toContain('Reply STOP');
     if (info.project.name === 'mobile') expect(href).toContain('&body=');
     await page.screenshot({ path: info.outputPath('phone-handoff-preview.png'), fullPage: true });
     await d.getByRole('button', { name: 'Copy message', exact: true }).click(); expect(await page.evaluate(() => window.copiedPhoneTexts.at(-1))).toBe(text);

@@ -34,7 +34,7 @@ test('phone URLs preserve Unicode and newlines and always address exactly one sa
   const text = 'Hello 🐦\nA & B? #picnic';
   for (const ios of [true, false]) { const url = phoneTextUrl('+12025550123', text, ios); assert.equal(url, `sms:+12025550123${ios ? '&' : '?'}body=${encodeURIComponent(text)}`); assert.ok(!url.includes(',')); assert.equal(decodeURIComponent(url.split('body=')[1]), text); }
   for (const unsafe of ['+12025550123,+12025550124', '+12025550123?body=hijack', 'javascript:alert(1)', 'someone@example.com']) assert.throws(() => phoneTextUrl(unsafe, 'Hello'));
-  assert.equal(phoneDraftText(' Hello ', 'Sam\nInjected', 'Family', 'https://churptree.com/i/ABCDE23456'), 'Hello\n\n— Sam Injected · Family\nJoin us on Churp: https://churptree.com/i/ABCDE23456');
+  assert.equal(phoneDraftText(' Hello ', 'Sam\nInjected', 'Family'), 'Hello\n\n— Sam Injected · Family');
 });
 
 test('phone drafts persist encrypted with idempotency, owner isolation and truthful manual handoff states', async t => {
@@ -52,7 +52,7 @@ test('phone drafts persist encrypted with idempotency, owner isolation and truth
   await f.restart();
   let row = await f.ok(`/phone-drafts/${draft.id}`, owner);
   const prepared = await f.ok(`/phone-drafts/${draft.id}/prepare`, owner, 'POST', { expected_version: row.version, contact_id: c.id });
-  assert.match(prepared.text, /Birthday picnic/); assert.match(prepared.text, /Find us on Churp:/); assert.equal(prepared.phone, c.phone); assert.ok(!prepared.text.includes('Reply STOP')); assert.ok(!prepared.text.includes('Reply R'));
+  assert.match(prepared.text, /Birthday picnic/); assert.doesNotMatch(prepared.text, /(?:Find us on Churp|https?:)/); assert.equal(prepared.phone, c.phone); assert.ok(!prepared.text.includes('Reply STOP')); assert.ok(!prepared.text.includes('Reply R'));
   assert.equal(f.calls, 0); assert.equal(f.runtime.db.prepare('SELECT COUNT(*) n FROM sms_messages').get().n, 0);
   row = await f.ok(`/phone-drafts/${draft.id}/recipient`, owner, 'PATCH', { expected_version: row.version, contact_id: c.id, state: 'opened' });
   assert.equal(row.recipients[0].state, 'opened'); assert.equal(row.status, 'ready');
@@ -80,14 +80,16 @@ test('phone reminders can be edited, rescheduled and cancelled, survive restart,
   assert.equal((await f.req(`/phone-drafts/${row.id}/prepare`, a, 'POST', { expected_version: row.version, contact_id: c.id })).status, 409);
 });
 
-test('fresh Tree invitations keep member approval rules, while revoked membership and changed contacts stop handoffs', async t => {
-  const f = await fixture(t), a = await f.register('invitation_owner'), b = await f.register('invitation_member'), guest = await f.register('invitation_guest');
+test('Tree phone drafts omit invitations and revoked membership and changed contacts stop handoffs', async t => {
+  const f = await fixture(t), a = await f.register('invitation_owner'), b = await f.register('invitation_member');
   const tree = (await f.ok('/communities', a, 'POST', { name: 'Party Tree' })).community;
   const invite = await f.ok('/invitations', a, 'POST', { community_id: tree.id }); await f.ok('/invitations/accept', b, 'POST', { token: invite.code });
   const c = await f.saved(b), row = await f.ok('/phone-drafts', b, 'POST', f.packet(c, { tree_id: tree.id }));
+  const invitations = () => f.runtime.db.prepare('SELECT COUNT(*) n FROM invitations').get().n;
+  const before = invitations();
   const prepared = await f.ok(`/phone-drafts/${row.id}/prepare`, b, 'POST', { expected_version: row.version, contact_id: c.id });
-  assert.match(prepared.text, /Party Tree/); const link = prepared.text.match(/https?:\/\/\S+$/)[0];
-  const request = await f.ok('/invitations/accept', guest, 'POST', { token: link }); assert.equal(request.pending, true);
+  assert.equal(prepared.text, `${row.body}\n\n— ${b.name} · Party Tree`);
+  assert.equal(invitations(), before);
   await f.ok(`/communities/${tree.id}/members/${b.id}`, a, 'DELETE');
   assert.equal((await f.req(`/phone-drafts/${row.id}/prepare`, b, 'POST', { expected_version: row.version, contact_id: c.id })).status, 403);
   const own = await f.saved(a), draft = await f.ok('/phone-drafts', a, 'POST', f.packet(own));

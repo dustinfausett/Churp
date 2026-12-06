@@ -9,7 +9,7 @@ test('compact events open details, hierarchical filters persist, and subscriptio
  const sibling=(await(await page.request.post(`/api/communities/${tree.id}/circles`,{data:{name:'Other Garden Nest',subcommunity_id:branch.id}})).json()).group;
  await page.request.post(`/api/communities/${tree.id}/circles`,{data:{name:'Standalone Nest'}});
  await page.goto(`/?community=${tree.id}&group=${nest.id}`);
- await expect(page.getByRole('button',{name:'Back to Tree',exact:true}).locator('img')).toHaveAttribute('src','/brand/navigation/back-sign.png');
+ await expect(page.getByRole('button',{name:'Back to Tree',exact:true}).locator('img')).toHaveAttribute('src','/brand/navigation/back-sign.webp');
  await page.getByRole('button',{name:'Open Nest calendar',exact:true}).click();let dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'New event',exact:true}).click();
  await dialog.getByLabel('Title',{exact:true}).fill('Garden picnic');
  const start=new Date(Date.now()+48*3600000),end=new Date(start.getTime()+3600000);

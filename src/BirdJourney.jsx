@@ -7,7 +7,7 @@ export const NEST_MOTION = { press:220, slide:1400, flight:2400 };
 // moving poses in SVG, preserving the original PNG and its transparent edges.
 // A future skin can supply a different sheet and corresponding frame definitions.
 export const defaultBirdSkin = {
-  src:'/brand/previews/churp-bird-poses.png',
+  src:'/brand/previews/churp-bird-poses.webp',
   frames:{
     perched:{x:0,y:0,dx:0,dy:0,clip:'M0 0H390V250H367L363 285L353 330L337 369L321 398H330V411Q331 428 318 437L278 437L267 418H262V433Q263 448 249 448H216Q198 445 198 428V403H0Z'},
     takeoff:{x:512,y:0,dx:-45,dy:34,clip:'M0 0H512V416H0Z'},

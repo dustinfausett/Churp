@@ -3,7 +3,7 @@ import {api,post,patch} from './api';
 import {Modal} from './components';
 import {reminderLabel} from './CalendarReminders';
 import './calendar.css';
-export function CalendarButton({label,onClick}) {return <button type="button" className="icon-button calendar-button" aria-label={label} title={label} onClick={onClick}><img src="/brand/activities/calendar.png" alt="" width="36" height="36"/></button>;}
+export function CalendarButton({label,onClick}) {return <button type="button" className="icon-button calendar-button" aria-label={label} title={label} onClick={onClick}><img src="/brand/activities/calendar.webp" alt="" width="36" height="36"/></button>;}
 const del=path=>api(path,{method:'DELETE'});
 const localInput=d=>{const v=new Date(d);return new Date(v-v.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 function EventForm({event,nests,initialDate,onSave,onCancel}){

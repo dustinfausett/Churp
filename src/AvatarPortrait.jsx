@@ -8,5 +8,5 @@ export default function AvatarPortrait({choice='blue',className=''}){
   const clip=useId();
   if(choice===deletedAccountAvatar)return <img className={`avatar-portrait ${className}`} data-avatar-choice={deletedAccountAvatar} src={deletedAccountImage} alt=""/>;
   const avatar=getAvatar(choice) || getAvatar('blue'),[left,right]=columns[avatar.column],[top,bottom]=rows[avatar.row];
-  return <svg className={`avatar-portrait ${className}`} data-avatar-choice={avatar.id} viewBox={`${left} ${top} ${right-left} ${bottom-top}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" overflow="hidden"><defs><clipPath id={clip}><rect x={left} y={top} width={right-left} height={bottom-top}/></clipPath></defs><image href="/brand/avatars/churp-portraits.png" width="1254" height="1254" clipPath={`url(#${clip})`}/></svg>;
+  return <svg className={`avatar-portrait ${className}`} data-avatar-choice={avatar.id} viewBox={`${left} ${top} ${right-left} ${bottom-top}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" overflow="hidden"><defs><clipPath id={clip}><rect x={left} y={top} width={right-left} height={bottom-top}/></clipPath></defs><image href="/brand/avatars/churp-portraits.webp" width="1254" height="1254" clipPath={`url(#${clip})`}/></svg>;
 }

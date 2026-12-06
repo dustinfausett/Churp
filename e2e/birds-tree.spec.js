@@ -91,7 +91,7 @@ test('available pets, code redemption and matching flights',async({page},info)=>
   await expect(page.getByRole('radio',{name:availableBirds.at(-1).name,exact:true})).toBeChecked();
   await expect(page.locator('.bird-picker input:disabled')).toHaveCount(seasonalUnavailable);
   for(const collection of ['meadow','canopy','woodland']){
-    const size=await page.evaluate(async name=>{const img=new Image();img.src=`/brand/birds/${name}.png`;await img.decode();return img.naturalWidth;},collection);
+    const size=await page.evaluate(async name=>{const img=new Image();img.src=`/brand/birds/${name}.webp`;await img.decode();return img.naturalWidth;},collection);
     expect(size).toBeGreaterThan(1000);
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
