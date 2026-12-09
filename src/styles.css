@@ -77,3 +77,11 @@
   .churp-ios { --app-header-height: 54px; }
   .churp-ios .topbar .churp-logo { height: 41px; }
 }
+
+/* Keep Google's placeholder and interactive iframe in the same button slot. */
+:is(.google-button, .google-button div):has(> iframe) {
+  display: grid;
+}
+:is(.google-button, .google-button div):has(> iframe) > * {
+  grid-area: 1 / 1;
+}
