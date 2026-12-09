@@ -90,7 +90,7 @@ export default function PrivateMessages({user,version,conversationId,onConversat
        <button className="send-button" type="submit" aria-label="Send private message" aria-busy={busy} onPointerDown={event=>{if(document.activeElement===textarea.current)event.preventDefault();}} disabled={busy||uploading||(!body.trim()&&!files.length)}><Send size={16}/></button>
      </div>
    </div>
-   <input ref={filePicker} aria-label="Attach private files" className="visually-hidden" type="file" multiple disabled={busy||uploading} onChange={attachFiles}/>
+   <input ref={filePicker} aria-label="Private file picker" type="file" hidden multiple disabled={busy||uploading} onChange={attachFiles}/>
  </form>}</div>
  </section>}
  {!conversationId&&error&&<p className="error-banner" role="alert">{error}</p>}
