@@ -5,5 +5,6 @@ import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './styles.css';
 import './churp.css';
+import './compact-conversations.css';
 initializeNative().catch(()=>{}).finally(()=>createRoot(document.getElementById('root')).render(<App />));
 if (!isNative()&&'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(() => {});
