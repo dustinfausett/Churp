@@ -23,6 +23,12 @@ test('public website presents the brand, previews communities and links into rea
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBeTruthy();
   const broken=await page.locator('img').evaluateAll(images=>images.filter(img=>img.complete && !img.naturalWidth).map(img=>img.src));expect(broken).toEqual([]);
+  const phoneShots=page.locator('.phone-shot img');
+  await expect(phoneShots).toHaveCount(4);
+  for(const shot of await phoneShots.all()){
+    await shot.scrollIntoViewIfNeeded();
+    await expect.poll(()=>shot.evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+  }
   await page.goto('/website/');await page.screenshot({path:info.outputPath('churp-website.png'),fullPage:true});
   await expect(page.locator('[data-signup-link]').first()).toHaveAttribute('href',/\?signup=1$/);
   await page.getByRole('link',{name:'Make room for your people',exact:false}).click();await expect(page.getByRole('heading',{name:'Find your people.',exact:true})).toBeVisible();
