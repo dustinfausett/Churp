@@ -2,6 +2,11 @@ import {test,expect} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 
 test('documents, sheets, shared links, today and pet preferences',async({page},info)=>{
+  if (info.project.name === 'iphone-webkit') {
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('churp-native', 'churp-ios'));
+    });
+  }
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const registered=await page.request.post('/api/auth/register',{data:{birth_date:'1990-01-01',username:`docs_${randomUUID().slice(0,8)}`,name:'Document tester',password:'Browser document testing!'}});expect(registered.status()).toBe(201);
   const tree=(await(await page.request.post('/api/communities',{data:{name:'Shared Tree'}})).json()).community;
@@ -51,7 +56,8 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   else{await emojiButton.click();await emoji.click();}
   await expect(draft).toHaveValue('Hello 😊world');
   await page.getByRole('button',{name:'Send message',exact:true}).click();
-  await expect(page.locator('.message-bubble').filter({hasText:'Hello 😊world'})).toBeVisible();
+  await expect(page.locator('.message-bubble').filter({hasText:'Hello 😊world'})).toBeInViewport();
+  await expectChatGeometry(page, '.chat-panel', '.conversation', '.chat-bottom');
   await page.getByRole('button',{name:'Back to Tree',exact:true}).click();
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Messages',exact:true}).click();
   await page.getByRole('button',{name:/Notes to self/}).click();
@@ -61,8 +67,22 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await expect(page.getByRole('button',{name:'Attach private files',exact:true})).toBeVisible();
   await page.getByRole('textbox',{name:'Write a private message',exact:true}).fill('Remember the picnic blanket.');
   await page.getByRole('button',{name:'Send private message',exact:true}).click();
-  await expect(page.getByText('Remember the picnic blanket.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Remember the picnic blanket.',{exact:true})).toBeInViewport();
+  await expectChatGeometry(page, '.private-chat', '.private-messages', '.private-chat-bottom');
   await page.getByRole('button',{name:'Back to private conversations',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+async function expectChatGeometry(page, panel, history, composer) {
+  await expect.poll(() => page.locator(panel).evaluate((chat, selectors) => {
+    const header = chat.querySelector('.compact-chat-header').getBoundingClientRect();
+    const messages = chat.querySelector(selectors.history).getBoundingClientRect();
+    const footer = chat.querySelector(selectors.composer).getBoundingClientRect();
+    return header.top >= 0 && header.top < 90 &&
+      messages.height > window.innerHeight / 2 &&
+      messages.top <= header.bottom &&
+      Math.abs(footer.bottom - window.innerHeight) <= 2 &&
+      messages.bottom <= footer.top + 1;
+  }, { history, composer })).toBe(true);
+}

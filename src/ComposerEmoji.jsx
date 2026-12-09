@@ -30,9 +30,9 @@ export default function ComposerEmoji({textarea, value, onChange, disabled}) {
   }
   return <span className="composer-emoji" ref={picker}>
     <button className="icon-button" type="button" aria-label="Add emoji" aria-expanded={open}
-      disabled={disabled} onPointerDown={keepFocus} onClick={() => setOpen(current => !current)}><Smile size={19}/></button>
+      disabled={disabled} onMouseDown={keepFocus} onClick={() => { textarea.current?.focus({preventScroll:true}); setOpen(current => !current); }}><Smile size={19}/></button>
     {open && !disabled && <span className="emoji-picker" role="group" aria-label="Emoji picker">
-      {emojis.map(emoji => <button type="button" key={emoji} aria-label={emoji} onPointerDown={keepFocus} onClick={() => insert(emoji)}><EmojiArtwork emoji={emoji} decorative/></button>)}
+      {emojis.map(emoji => <button type="button" key={emoji} aria-label={emoji} onMouseDown={keepFocus} onClick={() => insert(emoji)}><EmojiArtwork emoji={emoji} decorative/></button>)}
     </span>}
   </span>;
 }
