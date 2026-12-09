@@ -24,7 +24,8 @@ test('captures Churp with sample conversations in a phone viewport',async({page,
   const adult=await register(parent,'Morgan');
   const tree=(await post(parent,'/communities',{name:'Maplewood School'})).community;
   const branch=(await post(parent,`/communities/${tree.id}/subcommunities`,{name:'After-school clubs'})).subcommunity;
-  await post(parent,`/communities/${tree.id}/circles`,{name:'School announcements'});
+  const announcements=(await post(parent,`/communities/${tree.id}/circles`,{name:'School announcements'})).group;
+  expect((await parent.request.patch(`/api/groups/${announcements.id}/membership`,{data:{pinned:true}})).ok()).toBe(true);
   const nest=(await post(parent,`/communities/${tree.id}/circles`,{name:'Garden Club',subcommunity_id:branch.id})).group;
   await post(parent,`/communities/${tree.id}/circles`,{name:'Art Club',subcommunity_id:branch.id});
   await page.goto(`/?community=${tree.id}`);
@@ -47,7 +48,7 @@ test('captures Churp with sample conversations in a phone viewport',async({page,
   await modal.getByRole('button',{name:'Send poll',exact:true}).click();
   await expect(modal).toHaveCount(0);
   await page.getByRole('button',{name:/Open poll: Planting day/}).click();
-  await expect(modal.getByText('What day works for you?',{exact:true})).toBeVisible();
+  await expect(modal.getByRole('heading',{name:'What day works for you?',exact:true})).toBeVisible();
   await screenshot(page,'poll');
   await modal.getByRole('button',{name:'Close dialog',exact:true}).click();
 
