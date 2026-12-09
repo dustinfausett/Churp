@@ -1,5 +1,6 @@
 import useConversationHistory from './useConversationHistory';
 import { ComposerTools, ConversationHeader } from './ConversationControls';
+import ChatImage from './ChatImage';
 import {DocumentEditor,DocumentCard} from './SharedDocuments';
 import {CalendarButton} from './Calendar';
 import {ReportAction,BlockMessageAction} from './Reporting';
@@ -36,9 +37,9 @@ function Attachment({ file }) {
   },[enabled,file.id,file.key]);
   const image = file.mime.startsWith('image/');
   if(enabled && !url)return <span className={error ? 'attachment-error' : 'attachment-loading'}>{error || 'Decrypting attachment…'}</span>;
-  return image ? <a className="image-attachment" href={enabled ? url : `/api/files/${file.id}`} target="_blank" rel="noreferrer"><img src={enabled ? url : `/api/files/${file.id}`} alt={file.name} loading="lazy" /></a> : <a className="file-attachment" href={enabled ? url : `/api/files/${file.id}`} download={enabled ? file.name : true}><span><File size={21} /></span><div><strong>{file.name}</strong><small>{file.size < 1024 * 1024 ? `${Math.ceil(file.size / 1024)} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`}</small></div><Download size={17} /></a>;
+  return image ? <ChatImage className="image-attachment" src={enabled ? url : `/api/files/${file.id}`} name={file.name}/> : <a className="file-attachment" href={enabled ? url : `/api/files/${file.id}`} download={enabled ? file.name : true}><span><File size={21} /></span><div><strong>{file.name}</strong><small>{file.size < 1024 * 1024 ? `${Math.ceil(file.size / 1024)} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`}</small></div><Download size={17} /></a>;
 }
-function Message({ message: m, own, admin, onReply, onThread, onDelete, onUrgency, onEdit, onOpenActivity, group, user, version, compact = false }) {
+function Message({ message: m, own, admin, onReply, onThread, onDelete, onUrgency, onEdit, onOpenActivity, group, user, version, notify, compact = false }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const activity=['poll','rsvp','assignments','document','sheet'].includes(m.message_kind);
   const openActivity=activity&&onOpenActivity?()=>onOpenActivity(m):undefined;
@@ -51,7 +52,7 @@ function Message({ message: m, own, admin, onReply, onThread, onDelete, onUrgenc
     {!own&&<><ReportAction message={m} channel="nest" close={close}/><BlockMessageAction message={m} channel="nest" close={close} notify={message=>window.dispatchEvent(new CustomEvent('churp-report-notice',{detail:message}))}/></>}
     {(own||admin)&&<button type="button" className="delete-message" aria-label="Delete message" onClick={()=>setConfirmDelete(true)}><Trash2 size={16}/>Delete</button>}
   </div>}</>;
-  return <MessageFocus disabled={!!m.deleted||!!m.decryptionError} label="Message options" onActivate={openActivity} copyText={messagePreview(m)} reactions={<MessageReactions message={m} mode="controls"/>} actions={actions} onClose={()=>setConfirmDelete(false)}>
+  return <MessageFocus disabled={!!m.deleted||!!m.decryptionError} label="Message options" onActivate={openActivity} copyText={messagePreview(m)} reactions={close=><MessageReactions message={m} mode="controls" onChoose={close} onError={error=>notify(error.message,true)}/>} actions={actions} onClose={()=>setConfirmDelete(false)}>{shortcut=>
     <article className={`message ${own ? 'own' : ''} ${compact ? 'compact' : ''}`}>
     {!own && <Avatar name={m.name} id={m.avatar_id} portrait={m.avatar_style !== 'photo' ? m.avatar_choice || 'blue' : undefined} size={34} />}
     <div className="message-content"><div className="message-meta"><strong>{own ? 'You' : m.name}</strong><time dateTime={m.created_at}>{formatTime(m.created_at)}</time>{m.edited_at && !m.deleted && <small className="message-edited" title={`Edited ${new Date(m.edited_at).toLocaleString()}`}>edited</small>}{!!m.self_encrypted && !m.migrated && !m.decryptionError && !m.deleted && <span className="message-protection" title="All recipients used self-managed keys for this version of the message.">{m.edited_at ? 'E2EE when edited' : 'E2EE when sent'}</span>}{m.migrated && <small className="migrated-history-label" title="This earlier message was originally stored readable. An existing reader converted it; it does not carry a retroactive signature from its original author.">Converted by {m.signer_name || 'an existing reader'}</small>}</div>
@@ -59,9 +60,9 @@ function Message({ message: m, own, admin, onReply, onThread, onDelete, onUrgenc
         {m.reply_to && !compact && <button className="reply-preview" onClick={() => onThread(m.reply_to)}><Reply size={13} /><span><strong>{m.parent_name || 'Earlier message'}</strong>{m.parent_body?.slice(0,100) || 'View conversation'}</span></button>}
         {!!m.urgent && !m.deleted && <span className="urgent-label"><AlertCircle size={13} />Urgent</span>}{m.deleted ? <p>This message was deleted.</p> : ['document','sheet'].includes(m.message_kind) && !m.decryptionError ? <DocumentCard message={m} group={group} onOpen={onOpenActivity}/> : m.message_kind === 'poll' && !m.decryptionError ? <PollCard message={m} group={group} user={user} version={version} /> : m.message_kind === 'rsvp' && !m.decryptionError ? <RsvpEnvelope message={m} group={group} user={user} version={version} /> : m.message_kind === 'assignments' && !m.decryptionError ? <AssignmentCard message={m} group={group} user={user} version={version} /> : <><p><MessageText text={m.body}/></p>{m.files?.map(f => <Attachment key={f.id} file={f} />)}</>}
       </div>
-      <MessageReactions message={m}/>
+      <div className="message-reaction-footer"><MessageReactions message={m}/>{shortcut}</div>
     </div>
-  </article>
+  </article>}
   </MessageFocus>;
 }
 function Composer({ group, reply, setReply, onSent, notify, onMembers, thread = false }) {
@@ -164,7 +165,7 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
   async function changeMembership(action) { try { await action(); await onRefresh(); } catch (err) { notify(err.message, true); } }
   async function deleteMessage(id) { try { await api(`/messages/${id}`, { method: 'DELETE' }); await load(); } catch (err) { notify(err.message, true); } }
   const filtered = messages.filter(m => !search || (messagePreview(m) || '').toLowerCase().includes(search.toLowerCase()) || m.name.toLowerCase().includes(search.toLowerCase()));
-  const messageProps = { group, user, version, onOpenActivity:m=>({poll:setSharedPoll,rsvp:setSharedRsvp,assignments:setSharedAssignments,document:setSharedDocument,sheet:setSharedDocument}[m.message_kind])?.(m), onEdit:canPost ? setEditingMessage : null, admin: group.is_admin, onReply: m => { if (!canPost) return notify(group.joined ? 'Only admins can post in this Nest.' : 'Join this Nest to reply.', true); setReply(m); }, onThread: id => { setThreadId(id); setInfoOpen(false); }, onDelete: deleteMessage, onUrgency: canPost ? async m => { try { await patch(`/messages/${m.id}`, { urgent: !m.urgent }); await load(); await onRefresh(); } catch (err) { notify(err.message, true); } } : null };
+  const messageProps = { group, user, version, notify, onOpenActivity:m=>({poll:setSharedPoll,rsvp:setSharedRsvp,assignments:setSharedAssignments,document:setSharedDocument,sheet:setSharedDocument}[m.message_kind])?.(m), onEdit:canPost ? setEditingMessage : null, admin: group.is_admin, onReply: m => { if (!canPost) return notify(group.joined ? 'Only admins can post in this Nest.' : 'Join this Nest to reply.', true); setReply(m); }, onThread: id => { setThreadId(id); setInfoOpen(false); }, onDelete: deleteMessage, onUrgency: canPost ? async m => { try { await patch(`/messages/${m.id}`, { urgent: !m.urgent }); await load(); await onRefresh(); } catch (err) { notify(err.message, true); } } : null };
   return <ReactionsProvider key={group.id} channel="nest" messages={[...messages,...threadMessages]} user={user} version={version} canReact={!!group.joined}><div className="chat-layout"><section className="chat-panel">
     <ConversationHeader name={group.name} backLabel="Back to Tree" onBack={onBack} sharedItems={<button type="button" className="chat-landing-nest" data-bird-landing aria-label="Open shared items" aria-haspopup="dialog" disabled={!group.joined} onClick={() => setSharedOpen(true)}><span className="landing-nest-scene"><Bird className="resident-bird" birdId={user.bird_id}/><LandingNest/></span></button>}>
       {close => <div className="chat-header-actions">

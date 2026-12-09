@@ -4,3 +4,57 @@
   font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;
 }
 .reaction-quick>button,.reaction-emoji-grid>button,.reaction-chip { touch-action:manipulation; }
+
+/* The reaction chips sit just over the lower edge of their message. */
+.message-reaction-footer {
+  --reaction-chip-height: 30px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  position: relative;
+  z-index: 1;
+  margin-top: calc(var(--reaction-chip-height) * -0.1);
+}
+
+.message-reaction-footer:not(:has(.reaction-summary, .native-reaction-button)) {
+  display: none;
+}
+
+.message-reaction-footer > .message-reactions {
+  min-width: 0;
+  margin: 0;
+}
+
+.message-reaction-footer .reaction-summary {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+
+:is(.message, .private-message-item).own .message-reaction-footer .reaction-summary {
+  flex-direction: row;
+}
+
+:is(.message, .private-message-item).own .message-reaction-footer > .message-reactions {
+  margin-inline-start: auto;
+}
+
+.message-reaction-footer > .native-reaction-button {
+  position: static;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+:is(.message, .private-message-item).own .message-reaction-footer > .native-reaction-button {
+  order: -1;
+  margin-inline-start: 0;
+}
+
+.private-message-item > .message-reaction-footer {
+  align-self: stretch;
+}
+
+@media (max-width: 640px) {
+  .message-reaction-footer {
+    --reaction-chip-height: 36px;
+  }
+}
