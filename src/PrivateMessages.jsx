@@ -1,4 +1,3 @@
-import ComposerEmoji from './ComposerEmoji';
 import { ComposerTools, ConversationHeader } from './ConversationControls';
 import {ReportAction,BlockMessageAction} from './Reporting';
 import PrivateConversationRow,{conversationUnread} from './PrivateConversationRow';
@@ -86,7 +85,6 @@ export default function PrivateMessages({user,version,conversationId,onConversat
      </>}</ComposerTools>
      <textarea ref={textarea} inputMode="text" enterKeyHint={isMobileMessagingDevice()?'enter':'send'} onKeyDown={event=>messageEnterKey(event,{disabled:busy||uploading||(!body.trim()&&!files.length),onSend:()=>event.currentTarget.form.requestSubmit()})} aria-label="Write a private message" placeholder="A little hello…" value={body} onChange={e=>{setBody(e.target.value);setRetry(null);}} maxLength={10000} rows={1} readOnly={busy}/>
      <div className="compact-input-actions">
-       <ComposerEmoji textarea={textarea} value={body} disabled={busy} onChange={value=>{setBody(value);setRetry(null);}}/>
        <button className="send-button" type="submit" aria-label="Send private message" aria-busy={busy} onMouseDown={event=>{if(document.activeElement===textarea.current)event.preventDefault();}} disabled={busy||uploading||(!body.trim()&&!files.length)}><Send size={16}/></button>
      </div>
    </div>
