@@ -152,7 +152,7 @@ export default function App() {
         document.querySelector(`[data-circle-id="${returnFocus.current}"] .circle-open`)?.focus({preventScroll:true}); returnFocus.current=null;
       }
     } else {
-      const frame=requestAnimationFrame(()=>document.querySelector('.chat-heading h1')?.focus({preventScroll:true}));
+      const frame=requestAnimationFrame(()=>document.querySelector('.compact-chat-title')?.focus({preventScroll:true}));
       return ()=>cancelAnimationFrame(frame);
     }
   },[view.gid,community?.circles.some(g=>g.id === view.gid)]);

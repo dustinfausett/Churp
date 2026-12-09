@@ -7,6 +7,14 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   const tree=(await(await page.request.post('/api/communities',{data:{name:'Shared Tree'}})).json()).community;
   const nest=(await(await page.request.post(`/api/communities/${tree.id}/circles`,{data:{name:'Planning Nest'}})).json()).group;
   await page.goto(`/?community=${tree.id}&group=${nest.id}`);
+  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
+  await expect(page.getByRole('button',{name:'Edit your profile'})).toBeHidden();
+  await expect(page.getByRole('button',{name:'Send message',exact:true})).toBeHidden();
+  await expect(page.getByRole('button',{name:'Add emoji',exact:true})).toBeHidden();
+  await expect(page.getByRole('button',{name:'Open Nest calendar',exact:true})).toBeHidden();
+  await page.getByRole('button',{name:'Add to chat',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Members',exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Add to chat',exact:true}).click();await page.getByRole('button',{name:'Document',exact:true}).click();
   let d=page.getByRole('dialog');await d.getByLabel('Title',{exact:true}).fill('Weekend plan');await d.getByRole('textbox',{name:'Document',exact:true}).fill('Bring lunch and a blanket.');await d.getByRole('button',{name:'Share document',exact:true}).click();await expect(d).toHaveCount(0);
   await page.getByRole('button',{name:/Weekend plan Shared document/}).click();d=page.getByRole('dialog');await expect(d.getByRole('textbox',{name:'Document',exact:true})).toHaveValue('Bring lunch and a blanket.');await d.getByRole('textbox',{name:'Document',exact:true}).fill('Bring lunch, a blanket, and water.');await d.getByRole('button',{name:'Save changes',exact:true}).click();await expect(d.getByRole('status')).toHaveText('Saved.');await d.getByRole('button',{name:'Close',exact:true}).click();
@@ -19,8 +27,11 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await page.screenshot({path:info.outputPath('shared-sheet.png'),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBeTruthy();
   await d.getByRole('button',{name:'Share sheet',exact:true}).click();await expect(d).toHaveCount(0);await page.reload();await page.getByRole('button',{name:/Packing list Shared sheet/}).click();d=page.getByRole('dialog');await expect(d.getByLabel('Row 2, column 1',{exact:true})).toHaveValue('Water');await d.getByRole('button',{name:'Close',exact:true}).click();
   await page.getByRole('textbox',{name:'Write a message',exact:true}).fill('Read https://example.org/plans.');await page.getByRole('button',{name:'Send message',exact:true}).click();await page.getByRole('button',{name:'Open shared items',exact:true}).click();d=page.getByRole('dialog');await d.getByRole('button',{name:/^Links/}).click();await expect(d.getByRole('link',{name:'https://example.org/plans',exact:true})).toBeVisible();await d.getByRole('button',{name:'All shared items',exact:true}).click();await d.getByRole('button',{name:/^Sheets/}).click();await d.getByRole('button',{name:/Packing list Shared sheet/}).click();await expect(page.getByRole('dialog')).toHaveCount(1);await expect(page.getByLabel('Row 2, column 1',{exact:true})).toHaveValue('Water');await page.getByRole('button',{name:'Close',exact:true}).click();await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await page.getByRole('button',{name:'Planning Nest',exact:true}).click();
   await page.getByRole('button',{name:'Open Nest calendar',exact:true}).click();await expect(page.locator('[aria-current="date"]')).toHaveCount(1);await expect(page.locator('[aria-current="date"]')).toHaveClass(/calendar-today/);await page.getByRole('button',{name:'Close dialog',exact:true}).click();
-  await page.getByRole('button',{name:'Edit your profile',exact:true}).click();await page.getByRole('button',{name:'My pet',exact:true}).click();await page.getByRole('checkbox',{name:'Animate My Pet',exact:true}).uncheck();await expect.poll(async()=>(await(await page.request.get('/api/me')).json()).user.pet_animations).toBe(false);await expect(page.locator('.chat-layout')).toHaveCSS('animation-name','none');
+  await page.getByRole('button',{name:'Back to Tree',exact:true}).click();
+  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+  await page.getByRole('button',{name:'Edit your profile',exact:true}).click();await page.getByRole('button',{name:'My pet',exact:true}).click();await page.getByRole('checkbox',{name:'Animate My Pet',exact:true}).uncheck();await expect.poll(async()=>(await(await page.request.get('/api/me')).json()).user.pet_animations).toBe(false);
   const layout=await page.locator('.pet-animation-setting').evaluate(label=>{
     const [checkbox,text]=[...label.children].map(node=>node.getBoundingClientRect());
     return {gap:text.left-checkbox.right,within:text.right<=label.closest('.modal').getBoundingClientRect().right};
@@ -29,6 +40,8 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   expect(layout.gap).toBeLessThan(20);
   expect(layout.within).toBe(true);
   await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await page.goto(`/?community=${tree.id}&group=${nest.id}`);
+  await expect(page.locator('.chat-layout')).toHaveCSS('animation-name','none');
   const draft=page.getByRole('textbox',{name:'Write a message',exact:true});
   await draft.fill('Hello world');
   await draft.evaluate(input=>input.setSelectionRange(6,6));
@@ -39,5 +52,17 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await expect(draft).toHaveValue('Hello 😊world');
   await page.getByRole('button',{name:'Send message',exact:true}).click();
   await expect(page.locator('.message-bubble').filter({hasText:'Hello 😊world'})).toBeVisible();
+  await page.getByRole('button',{name:'Back to Tree',exact:true}).click();
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Messages',exact:true}).click();
+  await page.getByRole('button',{name:/Notes to self/}).click();
+  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
+  await expect(page.getByRole('button',{name:'Send private message',exact:true})).toBeHidden();
+  await page.getByRole('button',{name:'Add to private chat',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Attach private files',exact:true})).toBeVisible();
+  await page.getByRole('textbox',{name:'Write a private message',exact:true}).fill('Remember the picnic blanket.');
+  await page.getByRole('button',{name:'Send private message',exact:true}).click();
+  await expect(page.getByText('Remember the picnic blanket.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Back to private conversations',exact:true}).click();
+  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
   expect(errors).toEqual([]);
 });
