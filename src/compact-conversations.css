@@ -244,7 +244,7 @@
   flex-shrink: 0;
 }
 
-.compact-composer-row:has(> textarea:focus) .compact-input-actions,
+.compact-composer-row > textarea:focus + .compact-input-actions,
 .compact-input-actions:focus-within {
   display: flex;
 }
