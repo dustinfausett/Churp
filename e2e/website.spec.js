@@ -5,6 +5,12 @@ test('public website presents the brand, previews communities and links into rea
   await page.goto('/website/');
   await expect(page).toHaveTitle('Churp — A little closer, together');
   await expect(page.locator('#hero-heading')).toBeVisible();
+  for(const section of ['family-safety','planning','shared-items','messaging','comparison']){
+    await expect(page.locator(`#${section} h2`)).toBeVisible();
+  }
+  await expect(page.locator('#comparison').getByRole('heading',{name:'Churp',exact:true})).toBeVisible();
+  await expect(page.locator('#comparison').getByRole('link',{name:'WhatsApp Communities',exact:false})).toHaveAttribute('href',/^https:\/\/www\.whatsapp\.com\//);
+  await expect(page.locator('#comparison').getByRole('link',{name:'Slack channels',exact:false})).toHaveAttribute('href',/^https:\/\/slack\.com\//);
   await page.getByRole('button',{name:'Our church',exact:false}).click();await expect(page.locator('#audience-title')).toContainText('Sunday gathering');await expect(page.locator('#demo-tree')).toHaveText('Maple Meadow Church');
   await page.getByRole('button',{name:'Our family',exact:false}).click();await expect(page.locator('#demo-tree')).toHaveText('The Fausett Family');
   await expect(page.locator('[data-scene="families"]')).toHaveAttribute('aria-pressed','true');
