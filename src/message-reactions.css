@@ -49,6 +49,10 @@
   margin-inline-start: 0;
 }
 
+.private-message-item:has(> .message-reaction-footer) > .private-bubble {
+  width: 100%;
+}
+
 .private-message-item > .message-reaction-footer {
   align-self: stretch;
 }
