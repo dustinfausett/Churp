@@ -16,10 +16,12 @@ export default function useConversationHistory(conversationId, latestId, ownLate
     const box = viewport.current;
     const content = history.current;
     if (!box || !content) return 0;
+    const bottom = Math.max(0, box.scrollHeight - box.clientHeight);
+    if (!content.nextElementSibling) return bottom;
     const bounds = box.getBoundingClientRect();
     const contentBottom = content.getBoundingClientRect().bottom;
     const gap = parseFloat(getComputedStyle(box).paddingBottom) || 0;
-    return Math.max(0, Math.min(box.scrollHeight - box.clientHeight, box.scrollTop + contentBottom - bounds.bottom + gap));
+    return Math.max(0, Math.min(bottom, box.scrollTop + contentBottom - bounds.bottom + gap));
   }
 
   function alignLatest() {
