@@ -63,6 +63,36 @@ test('adult contact requests require either linked parent, all youth DMs include
  assert.equal((await f.ok(`/groups/${nest.id}/individual-recipients`,owner)).people.length,0);assert.equal((await f.req(`/private/conversations/${cid}/messages`,owner,'POST',{})).status,403);
  await f.restart();assert.equal((await f.ok('/family',second)).approvals[0].status,'declined');assert.equal((await f.ok(`/private/conversations/${cid}/messages?child_id=${kid.id}`,parent)).messages.length,2);
 });
+
+test('empty protected chats stay out of review and parents can unblock independently of approval',async t=>{
+ const f=await fixture(t),{owner}=f,kid=await f.actor('kid','2011-01-01'),parent=await f.actor('parent');
+ await f.link(parent,kid);await f.join(kid);
+ const {conversation}=await f.ok('/private/conversations',kid,'POST',{user_id:owner.id});
+ const cid=conversation.id,block=`/family/conversations/${cid}/block`,review={child_id:kid.id,adult_id:owner.id};
+
+ assert.deepEqual((await f.ok('/family',parent)).approvals,[]);
+ assert.equal((await f.ok('/me',parent)).user.family.pending_reviews,0);
+ assert.equal((await f.req('/family/approvals',parent,'POST',{...review,decision:'approved'})).status,409);
+ await f.ok(block,parent,'POST',{child_id:kid.id,blocked:true});
+ assert.equal((await f.req(`/private/conversations/${cid}/roster`,owner)).status,403);
+ await f.ok(block,parent,'POST',{child_id:kid.id,blocked:false});
+ assert.equal((await f.ok(`/private/conversations/${cid}/roster`,owner)).approval_required,true);
+ assert.deepEqual((await f.ok('/family',parent)).approvals,[]);
+
+ const sent=await f.ok(`/private/conversations/${cid}/messages`,owner,'POST',await f.prepare(owner,cid,'A first message for review'));
+ assert.equal(sent.status,'pending_approval');
+ assert.equal((await f.ok('/me',parent)).user.family.pending_reviews,1);
+ assert.equal((await f.ok('/family',parent)).approvals[0].status,'pending');
+ assert.equal((await f.ok(`/private/conversations/${cid}/messages`,kid)).messages.length,0);
+
+ await f.ok('/family/approvals',parent,'POST',{...review,decision:'declined'});
+ await f.ok(block,parent,'POST',{child_id:kid.id,blocked:false});
+ assert.equal((await f.ok('/family',parent)).approvals[0].status,'pending');
+ assert.equal((await f.ok(`/private/conversations/${cid}/messages`,kid)).messages.length,0);
+ await approveRequest(f.ok,parent,kid,owner);
+ assert.equal((await f.ok(`/private/conversations/${cid}/messages`,kid)).messages[0].id,sent.id);
+});
+
 test('historical DMs retain original signatures when shared with parents; second parents trigger migration and removing links revokes access',async t=>{
  const f=await fixture(t),{owner}=f,child=await f.actor('legacy'),parent=await f.actor('parent'),second=await f.actor('second'),third=await f.actor('third');await f.join(child);
  const cid=(await f.ok('/private/conversations',owner,'POST',{user_id:child.id})).conversation.id;

@@ -37,7 +37,7 @@ test('focused reactions retain five-per-user replacement, live counts, and priva
   for(const p of [page,peer]){await p.goto(`/?conversation=${conversation.id}`);await expect(p.getByRole('textbox',{name:'Write a private message',exact:true})).toBeVisible();}
   await page.getByRole('textbox',{name:'Write a private message',exact:true}).fill('Private reactions stay private');await page.getByRole('button',{name:'Send private message',exact:true}).click();
   const privateItem=page.locator('.private-message-item').filter({hasText:'Private reactions stay private'}),peerPrivate=peer.locator('.private-message-item').filter({hasText:'Private reactions stay private'});
-  const privateDialog=await openMessageOptions(page,privateItem);await quick(privateDialog,'Heart').click();await expect(peerPrivate.locator('.reaction-chip')).toHaveText('❤️1');await expect(privateDialog.getByRole('button',{name:'Copy text',exact:true})).toBeVisible();await privateDialog.getByRole('button',{name:'Close message options',exact:true}).click();
+  const privateDialog=await openMessageOptions(page,privateItem);await quick(privateDialog,'Heart').click();await expect(peerPrivate.locator('.reaction-chip')).toHaveText('❤️1');await expect(privateDialog).toHaveCount(0);
   await page.reload();await expect(page.locator('.private-message-item .reaction-chip')).toHaveText('❤️1');await page.locator('.private-chat').screenshot({path:info.outputPath('private-reaction.png')});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();expect(errors).toEqual([]);
  }finally{await other.close();}

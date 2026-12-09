@@ -23,6 +23,8 @@ import PhoneDrafts from './PhoneDrafts';
 import ComposeMessage from './ComposeMessage';
 export default function PrivateMessages({user,version,conversationId,onConversation,compose,onCompose,notify}){
  const [readReceipt,setReadReceipt]=useState(null);
+ const [loadedConversation,setLoadedConversation]=useState(null);
+ const decryptedPage=useRef(new Map());
  const [sharedOpen,setSharedOpen]=useState(false),[editing,setEditing]=useState(null),[options,setOptions]=useState(null),[pinBusy,setPinBusy]=useState(false);
  const [channel,setChannel]=useState(new URLSearchParams(window.location.search).has('phone_texts')?'phone':'churp'),[phoneDraftId,setPhoneDraftId]=useState(null);
  useEffect(()=>{const url=new URL(window.location.href);if(channel==='phone')url.searchParams.set('phone_texts','1');else url.searchParams.delete('phone_texts');history.replaceState({},'',url);},[channel]);
@@ -32,9 +34,45 @@ export default function PrivateMessages({user,version,conversationId,onConversat
    useConversationHistory(channel === 'churp' ? conversationId : null, latest?.id, latest?.user_id === user.id);
  const refresh=()=>setRevision(n=>n+1),current=list.find(c=>c.id===conversationId);
  useEffect(()=>{let active=true;api('/private/conversations').then(r=>{if(active)setList(r.conversations);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[version,revision,conversationId]);
- useEffect(()=>{setMessages([]);setReadReceipt(null);setEditing(null);setSharedOpen(false);setFiles([]);setBody('');setRetry(null);setError('');},[conversationId]);
- useEffect(()=>{if(!conversationId||!enabled)return;let active=true;(async()=>{try{const r=await api(`/private/conversations/${conversationId}/messages`),plain=await decryptPrivate(conversationId,r.messages);if(!active)return;setReadReceipt({conversationId,token:r.unread_token});setMessages(old=>{const first=r.messages[0]?.id||0;return [...old.filter(m=>m.id<first),...plain];});setMore(r.more);setError('');}catch(e){if(active){setError(e.message);if(e.status===403||e.status===404){setMessages([]);setReadReceipt(null);setSharedOpen(false);}}}})();return()=>{active=false;};},[conversationId,version,revision,enabled]);
+ useEffect(()=>{decryptedPage.current.clear();setLoadedConversation(null);setMessages([]);setMore(false);setReadReceipt(null);setEditing(null);setSharedOpen(false);setFiles([]);setBody('');setRetry(null);setError('');},[conversationId]);
+ useEffect(()=>{
+   if(!conversationId||!enabled)return;
+   let active=true;
+   (async()=>{
+     try{
+       const result=await api(`/private/conversations/${conversationId}/messages`);
+       if(!active)return;
+       const cached=decryptedPage.current;
+       const rows=result.messages.map(message=>({message,key:JSON.stringify(message)}));
+       const changed=rows.filter(({message,key})=>cached.get(message.id)?.key!==key);
+       const decoded=await decryptPrivate(conversationId,changed.map(({message})=>message));
+       if(!active)return;
+       const updates=new Map(decoded.map(message=>[message.id,message]));
+       const next=new Map();
+       const plain=rows.map(({message,key})=>{
+         const value=updates.get(message.id)||cached.get(message.id).value;
+         if(!value.decryptionError)next.set(message.id,{key,value});
+         return value;
+       });
+       decryptedPage.current=next;
+       setReadReceipt({conversationId,token:result.unread_token});
+       setMessages(old=>{
+         const first=result.messages[0]?.id||0;
+         return [...old.filter(message=>message.id<first),...plain];
+       });
+       setMore(result.more);setError('');setLoadedConversation(conversationId);
+     }catch(error){
+       if(!active)return;
+       setError(error.message);setLoadedConversation(conversationId);
+       if(error.status===403||error.status===404){
+         decryptedPage.current.clear();setMessages([]);setMore(false);setReadReceipt(null);setSharedOpen(false);
+       }
+     }
+   })();
+   return()=>{active=false;};
+ },[conversationId,version,revision,enabled]);
  useEffect(()=>{if(!conversationId||readReceipt?.conversationId!==conversationId)return;const mark=()=>{if(document.visibilityState!=='visible')return;post(`/private/conversations/${conversationId}/read`,{through:messages.at(-1)?.id||0,unread_token:readReceipt.token??null}).catch(()=>{});};mark();document.addEventListener('visibilitychange',mark);return()=>document.removeEventListener('visibilitychange',mark);},[conversationId,messages.at(-1)?.id,readReceipt?.conversationId,readReceipt?.token]);
+ const loadingHistory=!!conversationId&&enabled&&loadedConversation!==conversationId;
  const blocked=current&&(current.blocked_low||current.blocked_high);
  async function attachFiles(event) {
    const selected = [...event.target.files];
@@ -79,7 +117,7 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  </div>
  <div className="private-messages" ref={viewport} tabIndex={0} {...scrollHandlers}>
  <div className="private-history" ref={historyContent}>
- {more&&<button className="text-button" onClick={async()=>{try{const r=await api(`/private/conversations/${conversationId}/messages?before=${messages[0].id}`),plain=await decryptPrivate(conversationId,r.messages);preservePositionOnPrepend();setMessages(m=>[...plain.filter(message=>!m.some(existing=>existing.id===message.id)),...m]);setMore(r.more);}catch(e){setError(e.message);}}}>Load earlier messages</button>}{!messages.length&&<div className="personal-empty"><NavigationArt kind="messages"/><p>{current?.supervised?'This conversation is also readable by linked parents.':current?.user_low===current?.user_high?'A place for your notes, uploads and reminders.':`This conversation is shared only with you and ${current?.name||'the other participant'}.`}</p></div>}{messages.map(m=><PrivateMessage key={m.id} message={m} user={user} supervised={current?.supervised} pending={current?.approval_required} canEdit={!!enabled&&!blocked&&!current?.inactive&&!current?.parent_blocked&&!current?.approval_required} onEdit={setEditing} onDelete={deleteMessage} notify={notify}/>)}
+ {more&&<button className="text-button" onClick={async()=>{try{const r=await api(`/private/conversations/${conversationId}/messages?before=${messages[0].id}`),plain=await decryptPrivate(conversationId,r.messages);preservePositionOnPrepend();setMessages(m=>[...plain.filter(message=>!m.some(existing=>existing.id===message.id)),...m]);setMore(r.more);}catch(e){setError(e.message);}}}>Load earlier messages</button>}{loadingHistory&&<p className="private-history-loading muted" role="status">Loading conversation…</p>}{!loadingHistory&&!error&&!messages.length&&<div className="personal-empty"><NavigationArt kind="messages"/><p>{current?.supervised?'This conversation is also readable by linked parents.':current?.user_low===current?.user_high?'A place for your notes, uploads and reminders.':`This conversation is shared only with you and ${current?.name||'the other participant'}.`}</p></div>}{messages.map(m=><PrivateMessage key={m.id} message={m} user={user} supervised={current?.supervised} pending={current?.approval_required} canEdit={!!enabled&&!blocked&&!current?.inactive&&!current?.parent_blocked&&!current?.approval_required} onEdit={setEditing} onDelete={deleteMessage} notify={notify}/>)}
  </div>
  <ScheduledMessages channel="private" targetId={conversationId} version={`${version}:${revision}`} enabled={enabled} onRefresh={refresh}/></div>
  <div className="private-chat-bottom">{!enabled?<p className="info-banner">Private chats need encrypted messaging enabled.</p>:current?.inactive?<p className="info-banner">This account has been deleted. Existing messages remain available.</p>:current?.parent_blocked?<p className="info-banner">A linked parent has blocked this conversation.</p>:current?.approval_required&&!current?.can_introduce?<p className="info-banner">The first message is with the linked parents for review. No further messages can be sent until the required parents approve. Parents can review it in Your corner → Family & youth protection.</p>:blocked?<p className="info-banner">This conversation is blocked. Earlier messages remain available.</p>:<form className="private-composer compact-composer" onSubmit={send}>
@@ -111,5 +149,5 @@ export function PrivateAttachment({file}){const [url,setUrl]=useState(null),[err
 function PrivateMessage({message:m,user,supervised,pending,canEdit,onEdit,onDelete,notify}){
  const [confirmDelete,setConfirmDelete]=useState(false),[deleting,setDeleting]=useState(false),own=m.user_id===user.id;
  const actions=close=>own&&!m.deleted&&!m.removed&&(confirmDelete?<div className="inline-confirm"><span>Delete this message?</span><button type="button" disabled={deleting} onClick={async()=>{setDeleting(true);try{await onDelete(m);close();}catch(e){notify(e.message,true);}finally{setDeleting(false);}}}>Delete</button><button type="button" disabled={deleting} onClick={()=>setConfirmDelete(false)}>Cancel</button></div>:<div className="message-actions">{canEdit&&<button type="button" aria-label="Edit message" onClick={()=>{close();onEdit(m);}}><Pencil size={16}/>Edit</button>}<button type="button" className="delete-message" aria-label="Delete message" onClick={()=>setConfirmDelete(true)}><Trash2 size={16}/>Delete</button></div>);
- return <MessageFocus disabled={!!m.decryptionError||!!m.removed||!!m.deleted} copyText={m.body} actions={close=><>{actions(close)}{!own&&!m.deleted&&!m.removed&&<><ReportAction message={m} channel="private" close={close}/><BlockMessageAction message={m} channel="private" close={close} notify={notify}/></>}</>} onClose={()=>setConfirmDelete(false)} reactions={<MessageReactions message={m} mode="controls"/>}><div className={`private-message-item ${own?'own':''}`}><article className={`private-bubble ${own?'own':''} ${m.deleted?'deleted':''}`}><p><MessageText text={m.body}/></p>{m.files.map(f=><PrivateAttachment key={f.id} file={f}/>)}{!!m.intro&&pending&&!m.deleted&&<small>Awaiting parent approval</small>}<small>{formatTime(m.created_at)}{m.edited_at&&!m.deleted&&' · edited'} · {supervised?'Parent-supervised':m.self_encrypted?'E2EE':'Encrypted'}</small></article>{!m.removed&&!m.deleted&&<MessageReactions message={m}/>}</div></MessageFocus>;
+ return <MessageFocus disabled={!!m.decryptionError||!!m.removed||!!m.deleted} copyText={m.body} actions={close=><>{actions(close)}{!own&&!m.deleted&&!m.removed&&<><ReportAction message={m} channel="private" close={close}/><BlockMessageAction message={m} channel="private" close={close} notify={notify}/></>}</>} onClose={()=>setConfirmDelete(false)} reactions={close=><MessageReactions message={m} mode="controls" onChoose={close} onError={error=>notify(error.message,true)}/>}><div className={`private-message-item ${own?'own':''}`}><article className={`private-bubble ${own?'own':''} ${m.deleted?'deleted':''}`}><p><MessageText text={m.body}/></p>{m.files.map(f=><PrivateAttachment key={f.id} file={f}/>)}{!!m.intro&&pending&&!m.deleted&&<small>Awaiting parent approval</small>}<small>{formatTime(m.created_at)}{m.edited_at&&!m.deleted&&' · edited'} · {supervised?'Parent-supervised':m.self_encrypted?'E2EE':'Encrypted'}</small></article>{!m.removed&&!m.deleted&&<MessageReactions message={m}/>}</div></MessageFocus>;
 }

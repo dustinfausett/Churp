@@ -22,7 +22,7 @@ function FocusedMessage({children,reactions,actions,copyText,onClose,source,labe
  return createPortal(<div className="message-focus-backdrop" onClickCapture={onClickCapture} onPointerDown={event=>{if(event.target===event.currentTarget)onClose();}}>
   <section className="message-focus-card" role="dialog" aria-modal="true" aria-labelledby={title} ref={panel} onKeyDown={keys}>
    <h2 id={title} className="visually-hidden">{label}</h2><button type="button" className="message-focus-close icon-button" aria-label="Close message options" onClick={onClose} ref={closeButton}><X size={20}/></button>
-   <div className="message-focus-reactions">{reactions}</div>
+   <div className="message-focus-reactions">{typeof reactions==='function'?reactions(onClose):reactions}</div>
    <div className="message-focus-preview" onClickCapture={event=>{const button=event.target.closest('button');if(!button||event.target.closest('.message-reactions'))return;if(onActivate&&event.target.closest('.poll-message')){event.preventDefault();event.stopPropagation();onClose();onActivate();}else onClose();}}>{cloneElement(children,{className:`${children.props.className||''} is-focused-message`,tabIndex:undefined})}</div>
    <div className="message-focus-actions">{actions?.(onClose)}{typeof copyText==='string'&&copyText.trim()&&<button type="button" className="message-copy-action" onClick={async()=>{try{await navigator.clipboard.writeText(copyText);setStatus('Copied to clipboard.');}catch{setStatus('Could not copy. You can select the message text to copy it.');}}}><Copy size={16}/>Copy text</button>}</div>
    {status&&<p className="message-focus-status" role="status">{status}</p>}
