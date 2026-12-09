@@ -17,6 +17,7 @@ jobs:
       - run: npm run check
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test -c playwright.encryption.config.js documents.spec.js
+      - run: npx playwright test -c playwright.encryption.config.js google-auth.spec.js --grep 'one Google button after switching authentication modes'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
