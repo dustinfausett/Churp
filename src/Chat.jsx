@@ -1,3 +1,4 @@
+import useConversationHistory from './useConversationHistory';
 import { ComposerTools, ConversationHeader } from './ConversationControls';
 import {DocumentEditor,DocumentCard} from './SharedDocuments';
 import {CalendarButton} from './Calendar';
@@ -127,13 +128,15 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
   const [sharedOpen, setSharedOpen] = useState(false), [sharedPoll, setSharedPoll] = useState(null), [sharedRsvp, setSharedRsvp] = useState(null), [sharedAssignments, setSharedAssignments] = useState(null);
   const [editingMessage,setEditingMessage]=useState(null);
   const scheduled=useScheduledSends({channel:'nest',targetId:group.id,version,enabled:enabled&&group.joined});
-  const scroll = useRef(), lastId = useRef(null), first = useRef(true);
+  const latest = messages.at(-1);
+  const {viewport, history, onScroll, jumpToLatest, preservePositionOnPrepend} =
+    useConversationHistory(group.id, latest?.id, latest?.user_id === user.id, !searchOpen);
   const subcommunity = community.subcommunities.find(s => s.id === group.subcommunity_id);
   const canPost = group.joined && (!group.admin_only || group.is_admin);
   async function load() {
     const result = await readMessages(`/groups/${group.id}/messages`);
     setMessages(prev => { const merged = new Map(prev.map(m => [m.id,m])); for (const m of result.messages) merged.set(m.id,m); return [...merged.values()].sort((a,b) => a.id - b.id); });
-    if (first.current || result.has_more && !more && messages.length < 100) setMore(result.has_more);
+    if (loading || result.has_more && !more && messages.length < 100) setMore(result.has_more);
     setError(''); setLoading(false);
     const latest = result.messages.at(-1)?.id;
     if (group.joined && !result.messages.some(m=>m.decryptionError) && document.visibilityState === 'visible') { await patch(`/groups/${group.id}/membership`, { read_to: latest || 0 }); if (group.unread || group.marked_unread) await onRefresh(); }
@@ -142,17 +145,9 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
   useEffect(() => {
     let active = true;
     if(enabled && !group.joined){setMessages([]);setLoading(false);setError('');return;}
-    (async () => { try { const result = await readMessages(`/groups/${group.id}/messages`); if (!active) return; setMessages(prev => { const merged = new Map(prev.map(m => [m.id,m])); result.messages.forEach(m => merged.set(m.id,m)); return [...merged.values()].sort((a,b) => a.id-b.id); }); if (first.current || result.has_more && !more && messages.length < 100) setMore(result.has_more); setLoading(false); setError(''); if (group.joined && !result.messages.some(m=>m.decryptionError) && document.visibilityState === 'visible') { await patch(`/groups/${group.id}/membership`, { read_to: result.messages.at(-1)?.id || 0 }); if (group.unread || group.marked_unread) await onRefresh(); } } catch (err) { if (active) { setError(err.message); setLoading(false); } } })();
+    (async () => { try { const result = await readMessages(`/groups/${group.id}/messages`); if (!active) return; setMessages(prev => { const merged = new Map(prev.map(m => [m.id,m])); result.messages.forEach(m => merged.set(m.id,m)); return [...merged.values()].sort((a,b) => a.id-b.id); }); if (loading || result.has_more && !more && messages.length < 100) setMore(result.has_more); setLoading(false); setError(''); if (group.joined && !result.messages.some(m=>m.decryptionError) && document.visibilityState === 'visible') { await patch(`/groups/${group.id}/membership`, { read_to: result.messages.at(-1)?.id || 0 }); if (group.unread || group.marked_unread) await onRefresh(); } } catch (err) { if (active) { setError(err.message); setLoading(false); } } })();
     return () => { active = false; };
   }, [group.id, version, group.joined]);
-  useEffect(() => {
-    const latest = messages.at(-1)?.id;
-    if (latest && latest !== lastId.current) {
-      const box = scroll.current;
-      if (first.current || messages.at(-1).user_id === user.id || (box && box.scrollHeight - box.scrollTop - box.clientHeight < 350)) box?.scrollTo({ top: box.scrollHeight, behavior: first.current ? 'instant' : 'smooth' });
-      lastId.current = latest; first.current = false;
-    }
-  }, [messages]);
   useEffect(() => {
     if (!threadId || (enabled && !group.joined)) return;
     let active = true;
@@ -161,10 +156,9 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
   }, [threadId, version, messages]);
   async function older() {
     try {
-      const height = scroll.current.scrollHeight;
       const result = await readMessages(`/groups/${group.id}/messages?before=${messages[0].id}`);
+      preservePositionOnPrepend();
       setMessages(prev => [...result.messages.filter(m => !prev.some(existing => existing.id === m.id)), ...prev]); setMore(result.has_more);
-      requestAnimationFrame(() => { if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight - height; });
     } catch (err) { notify(err.message, true); }
   }
   async function changeMembership(action) { try { await action(); await onRefresh(); } catch (err) { notify(err.message, true); } }
@@ -178,11 +172,12 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
         <button className="icon-button" aria-label="Search messages" onClick={() => { close(); setSearchOpen(!searchOpen); setSearch(''); }}><Search size={19}/></button>
         {group.joined && <button className="icon-button" aria-label={group.muted ? 'Unmute Nest' : 'Mute Nest'} onClick={() => { close(); changeMembership(() => patch(`/groups/${group.id}/membership`, { muted: !group.muted })); }}>{group.muted ? <BellOff size={19}/> : <Bell size={19}/>}</button>}
         <button className="icon-button" aria-label="Nest information" onClick={() => { close(); setInfoOpen(!infoOpen); setThreadId(null); }}><Info size={20}/></button>
-        <button className="icon-button" aria-label="Jump to latest message" onClick={() => { close(); scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' }); }}><ArrowDown size={17}/></button>
+        <button className="icon-button" aria-label="Jump to latest message" onClick={() => { close(); jumpToLatest(); }}><ArrowDown size={17}/></button>
       </div>}
     </ConversationHeader>
     {searchOpen && <div className="chat-search"><Search size={17} /><input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="Search loaded messages or people…" aria-label="Search loaded messages" /><span>{search ? `${filtered.length} found` : 'Load earlier messages to search more'}</span><button className="icon-button" aria-label="Close search" onClick={() => { setSearchOpen(false); setSearch(''); }}><X size={17} /></button></div>}
-    <div className="conversation" ref={scroll}>
+    <div className="conversation" ref={viewport} onScroll={onScroll}>
+      <div ref={history}>
       {enabled && group.joined && migration.pending>0 && <div className="encryption-history-note" role="status"><strong>Earlier history is awaiting encryption.</strong><p>{migration.error || 'Earlier server-stored history has not finished converting. Some readers may need to set up encrypted messaging. Retry to continue conversion and cleanup. New messages are encrypted.'}</p><button className="text-button" disabled={migration.busy} onClick={()=>setMigrationRetry(n=>n+1)}>{migration.busy ? 'Converting…' : 'Retry history conversion'}</button></div>}
       {enabled && !group.joined && <div className="encryption-history-note">{group.hide_history ? 'Join this Nest to receive messages from that point onward. Earlier messages are not shared with new members.' : 'Join this Nest to see its messages and shared chat history.'}</div>}
 
@@ -192,7 +187,9 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
         {more && <button className="load-earlier" onClick={older}>Load earlier messages</button>}
         {filtered.map((m,index) => { const day = formatDay(m.created_at), previous = filtered[index-1]; return <React.Fragment key={m.id}>{(!previous || formatDay(previous.created_at) !== day) && <div className="date-divider"><span>{day}</span></div>}<Message message={{...m,parent_body:messagePreview(messages.find(p=>p.id===m.reply_to && !p.decryptionError)) || m.parent_body,parent_name:messages.find(p=>p.id===m.reply_to)?.name || m.parent_name}} own={m.user_id === user.id} {...messageProps} /></React.Fragment>; })}
         {!!search && !filtered.length && <Empty icon={Search} title="Nothing here just yet.">Try a different name or phrase.</Empty>}
-      </>}<ScheduledPreviews key={group.id} state={scheduled} channel="nest" targetId={group.id} search={search} onThread={messageProps.onThread} onRefresh={onRefresh}/>
+      </>}
+      </div>
+      <ScheduledPreviews key={group.id} state={scheduled} channel="nest" targetId={group.id} search={search} onThread={messageProps.onThread} onRefresh={onRefresh}/>
     </div>
     <div className="chat-bottom">
       {canPost ? <Composer group={group} onMembers={() => onModal({kind:'members',group})} reply={reply} setReply={setReply} onSent={async () => { await load(); await onRefresh(); }} notify={notify} /> : !group.joined ? <div className="join-group-banner"><div><strong>There’s room for you here.</strong><p>Join to send messages and stay in the loop.</p></div><button className="button primary" onClick={() => changeMembership(() => post(`/groups/${group.id}/join`))}><UserPlus size={17} />Join Nest</button></div> : <div className="read-only"><ShieldCheck size={19} /><span>Only admins can post and reply in this Nest.<small>You’ll still receive updates unless you mute the Nest.</small></span></div>}

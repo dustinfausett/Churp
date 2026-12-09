@@ -42,6 +42,7 @@
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  overflow-anchor: none;
 }
 
 .chat-panel > .chat-bottom,
@@ -268,4 +269,17 @@
 .private-chat-notices:not(:empty) + .private-messages {
   padding-top: 8px;
   scroll-padding-top: 8px;
+}
+
+.private-history {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-self: stretch;
+  align-items: flex-start;
+  gap: inherit;
+}
+
+.private-history > .personal-empty {
+  align-self: stretch;
 }
