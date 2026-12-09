@@ -16,14 +16,14 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npx playwright install --with-deps chromium webkit
-      - run: npx playwright test -c playwright.encryption.config.js documents.spec.js mobile-keyboard.spec.js
-      - run: npx playwright test -c playwright.encryption.config.js google-auth.spec.js --grep 'one Google button after switching authentication modes'
       - run: npx playwright test e2e/website.spec.js
       - uses: actions/upload-artifact@v4
         with:
           name: public-website-previews
           path: test-results/**/churp-website.png
           if-no-files-found: error
+      - run: npx playwright test -c playwright.encryption.config.js documents.spec.js mobile-keyboard.spec.js
+      - run: npx playwright test -c playwright.encryption.config.js google-auth.spec.js --grep 'one Google button after switching authentication modes'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
