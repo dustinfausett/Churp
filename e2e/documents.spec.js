@@ -65,7 +65,18 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await expectChatGeometry(page, '.chat-panel', '.conversation', '.chat-bottom');
   await page.getByRole('button',{name:'Back to Tree',exact:true}).click();
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Messages',exact:true}).click();
+  let releaseHistory;
+  const historyGate=new Promise(resolve=>{releaseHistory=resolve;});
+  const delayHistory=async route=>{await historyGate;await route.continue();};
+  await page.route(/\/api\/private\/conversations\/[^/]+\/messages$/,delayHistory);
   await page.getByRole('button',{name:/Notes to self/}).click();
+  try {
+    await expect(page.getByText('Loading conversation…',{exact:true})).toBeVisible();
+  } finally {
+    releaseHistory();
+  }
+  await expect(page.getByText('Loading conversation…',{exact:true})).toHaveCount(0);
+  await page.unroute(/\/api\/private\/conversations\/[^/]+\/messages$/,delayHistory);
   await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
   await expect(page.getByRole('button',{name:'Send private message',exact:true})).toBeHidden();
   await page.getByRole('button',{name:'Add to private chat',exact:true}).click();
@@ -83,6 +94,13 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await page.getByRole('button',{name:'Open Notes to self',exact:true}).click();
   await expect(page.getByText('Remember the picnic blanket.',{exact:true})).toBeInViewport();
   await expectChatGeometry(page, '.private-chat', '.private-messages', '.private-chat-bottom');
+
+  const latestPrivateItem=page.locator('.private-message-item').filter({hasText:'Remember the picnic blanket.'});
+  await latestPrivateItem.press('Enter');
+  const messageOptions=page.getByRole('dialog',{name:'Message options'});
+  await messageOptions.getByRole('button',{name:'React with Heart',exact:true}).click();
+  await expect(messageOptions).toHaveCount(0);
+  await expect(latestPrivateItem.locator('.reaction-chip')).toHaveText('❤️1');
 
   const privateHistory=page.locator('.private-messages');
   const oldMessage=privateHistory.locator('.private-bubble').filter({hasText:'Earlier message line 1'});

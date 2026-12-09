@@ -36,13 +36,13 @@ export function ReactionsProvider({channel,messages,user,version,canReact=true,c
  const context={rows,user,react,busy,canReact};
  return <Context.Provider value={context}>{children}</Context.Provider>;
 }
-export default function MessageReactions({message,mode='summary'}){
+export default function MessageReactions({message,mode='summary',onChoose,onError}){
  const context=useContext(Context),[open,setOpen]=useState(false),[search,setSearch]=useState(''),[error,setError]=useState(''),root=useRef(),more=useRef();
  useEffect(()=>{if(!open)return;const outside=e=>{if(!root.current?.contains(e.target))setOpen(false);};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);},[open]);
  if(!context||message.deleted||message.decryptionError||(mode==='controls'&&!context.canReact))return null;
  const {rows,user,react,busy,canReact}=context,states=rows.filter(r=>r.message_id===message.id&&!r.invalid),mine=states.find(r=>r.user_id===user.id)?.emojis||[],working=busy.has(message.id),summary=new Map();
  for(const row of states)for(const emoji of row.emojis){if(!summary.has(emoji))summary.set(emoji,[]);summary.get(emoji).push(row.user_id===user.id?'You':row.name);}
- async function choose(emoji){setError('');setOpen(false);try{await react(message.id,emoji);}catch(e){setError(e.message);}}
+ async function choose(emoji){setError('');setOpen(false);onChoose?.();try{await react(message.id,emoji);}catch(e){if(onError)onError(e);else setError(e.message);}}
  const choices=REACTION_EMOJIS.filter(item=>item.label.toLowerCase().includes(search.toLowerCase())||item.emoji===search);
  return <div className="message-reactions" data-message-id={message.id} ref={root} onKeyDown={e=>{if(open&&e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);more.current?.focus();}}}>
   {mode==='controls'&&canReact&&<div className="reaction-quick" role="group" aria-label="Quick reactions">{QUICK_REACTIONS.map(({emoji,label})=><button type="button" key={emoji} aria-label={`React with ${label}`} aria-pressed={mine.includes(emoji)} disabled={working} onClick={()=>choose(emoji)}><EmojiArtwork emoji={emoji} decorative/></button>)}<button type="button" className="more-reactions" aria-label="More reactions" aria-expanded={open} aria-haspopup="dialog" disabled={working} ref={more} onClick={()=>{setOpen(v=>!v);setSearch('');}}><SmilePlus size={18}/></button></div>}

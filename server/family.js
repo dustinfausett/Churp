@@ -16,9 +16,13 @@ export function installFamily({app,db,encryption,transaction,refreshUser,publicU
     const ps=parents(id);if(!ps.length)return 0;
     return ps.reduce((n,p)=>n+one(`SELECT COUNT(*) AS n FROM private_messages pm JOIN private_conversations c ON c.id=pm.conversation_id WHERE (c.user_low=? OR c.user_high=?) AND (pm.intro=0 OR EXISTS(SELECT 1 FROM private_message_readers own WHERE own.message_id=pm.id AND own.user_id=c.user_low AND c.user_low=?) OR EXISTS(SELECT 1 FROM private_message_readers own WHERE own.message_id=pm.id AND own.user_id=c.user_high AND c.user_high=?)) AND NOT EXISTS(SELECT 1 FROM private_message_readers r WHERE r.message_id=pm.id AND r.user_id=?)`,id,id,id,id,p.parent_id).n,0);
   };
+  const approvalHasMessage = `EXISTS (
+    SELECT 1 FROM private_conversations c JOIN private_messages m ON m.conversation_id=c.id
+    WHERE (c.user_low=a.child_id AND c.user_high=a.adult_id) OR (c.user_low=a.adult_id AND c.user_high=a.child_id)
+  )`;
   function summary(id) {
     const a=age(id),ps=parents(id),remaining=a!==null&&a<18?missing(id):0;
-    const pending=all("SELECT child_id FROM family_links WHERE parent_id=? AND status='pending'",id).filter(l=>youth(l.child_id)).length+all("SELECT DISTINCT a.child_id,a.adult_id FROM private_approvals a JOIN family_links l ON l.child_id=a.child_id WHERE l.parent_id=? AND l.status='active' AND a.status='pending'",id).filter(l=>youth(l.child_id)).length;
+    const pending=all("SELECT child_id FROM family_links WHERE parent_id=? AND status='pending'",id).filter(l=>youth(l.child_id)).length+all(`SELECT DISTINCT a.child_id,a.adult_id FROM private_approvals a JOIN family_links l ON l.child_id=a.child_id WHERE l.parent_id=? AND l.status='active' AND a.status='pending' AND ${approvalHasMessage}`,id).filter(l=>youth(l.child_id)).length;
     const pendingLinks=a!==null&&a<18?one("SELECT COUNT(*) AS n FROM family_links WHERE child_id=? AND status='pending'",id).n:0;
     return {action_required:pending>0||pendingLinks>0||remaining>0,pending_links:pendingLinks,pending_reviews:pending,age_recorded:a!==null,protected:a!==null&&a<18,parent_count:ps.length,history_remaining:remaining,needs_setup:a===null||(a<18&&(!ps.length||remaining>0))};
   }
@@ -34,8 +38,11 @@ export function installFamily({app,db,encryption,transaction,refreshUser,publicU
   function requests(a,b) {
     if(!ready(a)||!ready(b))fail(403,'Both accounts must complete their age and parent setup.');
     for(const {child,peer} of requiredApprovals(a,b)){
-      run("INSERT OR IGNORE INTO private_approvals(child_id,adult_id,status,requested_by,created_at) VALUES (?,?,'pending',?,?)",child,peer,a,Date.now());
-      for(const p of parents(child))refreshUser(p.parent_id);refreshUser(child);
+      const created=run("INSERT OR IGNORE INTO private_approvals(child_id,adult_id,status,requested_by,created_at) VALUES (?,?,'pending',?,?)",child,peer,a,Date.now());
+      if(created.changes && one(`SELECT 1 FROM private_approvals a WHERE a.child_id=? AND a.adult_id=? AND ${approvalHasMessage}`,child,peer)){
+        for(const p of parents(child))refreshUser(p.parent_id);
+        refreshUser(child);
+      }
     }
   }
   const parentBlocked=(c,child=null)=>all(`SELECT child_id FROM private_parent_blocks WHERE conversation_id=? AND active=1 ${child?'AND child_id=?':''}`,c.id,...(child?[child]:[])).some(r=>youth(r.child_id)&&parents(r.child_id).length>0);
@@ -55,7 +62,7 @@ export function installFamily({app,db,encryption,transaction,refreshUser,publicU
   });
   app.get('/api/family',(req,res)=>{
     const links=all(`SELECT l.*,p.name AS parent_name,CASE WHEN p.deleted_at IS NOT NULL THEN 'unknown' ELSE p.username END AS parent_username,c.name AS child_name,CASE WHEN c.deleted_at IS NOT NULL THEN 'unknown' ELSE c.username END AS child_username FROM family_links l JOIN users p ON p.id=l.parent_id JOIN users c ON c.id=l.child_id WHERE (l.parent_id=? OR l.child_id=?) AND l.status<>'removed' ORDER BY l.created_at`,req.user.id,req.user.id).map(l=>({...l,child_protected:youth(l.child_id)}));
-    const approvals=all(`SELECT a.*,u.name AS adult_name,CASE WHEN u.deleted_at IS NOT NULL THEN 'unknown' ELSE u.username END AS adult_username,c.name AS child_name FROM private_approvals a JOIN users u ON u.id=a.adult_id JOIN users c ON c.id=a.child_id WHERE a.child_id=? OR EXISTS(SELECT 1 FROM family_links l WHERE l.parent_id=? AND l.child_id=a.child_id AND l.status='active') ORDER BY a.created_at DESC`,req.user.id,req.user.id).filter(a=>youth(a.child_id));
+    const approvals=all(`SELECT a.*,u.name AS adult_name,CASE WHEN u.deleted_at IS NOT NULL THEN 'unknown' ELSE u.username END AS adult_username,c.name AS child_name FROM private_approvals a JOIN users u ON u.id=a.adult_id JOIN users c ON c.id=a.child_id WHERE (a.child_id=? OR EXISTS(SELECT 1 FROM family_links l WHERE l.parent_id=? AND l.child_id=a.child_id AND l.status='active')) AND ${approvalHasMessage} ORDER BY a.created_at DESC`,req.user.id,req.user.id).filter(a=>youth(a.child_id));
     res.json({status:summary(req.user.id),links,approvals});
   });
   app.post('/api/family/codes',limit,(req,res)=>{
@@ -130,8 +137,21 @@ export function installFamily({app,db,encryption,transaction,refreshUser,publicU
   app.post('/api/family/conversations/:id/block',limit,(req,res)=>{
     const c=one('SELECT * FROM private_conversations WHERE id=?',req.params.id),{child_id,blocked}=req.body;
     if(!c||![c.user_low,c.user_high].includes(child_id)||!guardian(req.user.id,child_id))fail(404,'Protected conversation not found.');if(typeof blocked!=='boolean')fail(400,'Choose whether to block this conversation.');
-    if(!blocked&&requiredApprovals(c.user_low,c.user_high).filter(r=>r.child===child_id).some(r=>!one("SELECT 1 FROM private_approvals WHERE child_id=? AND adult_id=? AND status='approved'",r.child,r.peer)))fail(409,'Approve the reviewed first message before unblocking.');
-    run('INSERT INTO private_parent_blocks VALUES (?,?,?,?) ON CONFLICT(conversation_id,child_id) DO UPDATE SET parent_id=excluded.parent_id,active=excluded.active',c.id,child_id,req.user.id,Number(blocked));touch(c.user_low,c.user_high,...parents(child_id).map(p=>p.parent_id));if(!blocked&&!parentBlocked(c)){const intro=one('SELECT * FROM private_messages WHERE conversation_id=? AND intro=1',c.id);if(intro)onApproved?.(intro,c);}res.json({ok:true});
+    const wasBlocked=parentBlocked(c,child_id);
+    transaction(()=>{
+      run('INSERT INTO private_parent_blocks VALUES (?,?,?,?) ON CONFLICT(conversation_id,child_id) DO UPDATE SET parent_id=excluded.parent_id,active=excluded.active',c.id,child_id,req.user.id,Number(blocked));
+      if(!blocked){
+        const peer=c.user_low===child_id?c.user_high:c.user_low;
+        // Clearing a decline reopens review without approving or delivering the first message.
+        run("UPDATE private_approvals SET status='pending',reviewed_by=NULL WHERE child_id=? AND adult_id=? AND status='declined'",child_id,peer);
+      }
+    });
+    touch(c.user_low,c.user_high,...parents(child_id).map(p=>p.parent_id));
+    if(wasBlocked&&!blocked&&!parentBlocked(c)&&pairAllowed(c.user_low,c.user_high)){
+      const intro=one('SELECT * FROM private_messages WHERE conversation_id=? AND intro=1 AND deleted=0 AND removed_by IS NULL',c.id);
+      if(intro)onApproved?.(intro,c);
+    }
+    res.json({ok:true});
   });
   app.post('/api/family/messages/:id/remove',limit,(req,res)=>{
     const m=one('SELECT * FROM private_messages WHERE id=?',req.params.id),c=m&&one('SELECT * FROM private_conversations WHERE id=?',m.conversation_id),child=req.body.child_id;
@@ -141,7 +161,7 @@ export function installFamily({app,db,encryption,transaction,refreshUser,publicU
   app.get('/api/family/children/:id/conversations',(req,res)=>{
     requireReady(req.user.id);if(!guardian(req.user.id,req.params.id))fail(404,'Protected account not found.');
     const child=req.params.id,cs=all(`SELECT c.*,a.name AS low_name,b.name AS high_name FROM private_conversations c JOIN users a ON a.id=c.user_low JOIN users b ON b.id=c.user_high WHERE c.user_low=? OR c.user_high=? ORDER BY c.created_at DESC`,child,child).map(c=>({...c,name:c.user_low===child?c.high_name:c.low_name,child_name:user(child).name}));
-    res.json({conversations:cs.map(c=>({...c,approval_required:!pairAllowed(c.user_low,c.user_high),parent_blocked:parentBlocked(c,child),peer_id:c.user_low===child?c.user_high:c.user_low,own_approval:one('SELECT status FROM private_approvals WHERE child_id=? AND adult_id=?',child,c.user_low===child?c.user_high:c.user_low)?.status}))});
+    res.json({conversations:cs.map(c=>({...c,approval_required:!pairAllowed(c.user_low,c.user_high),parent_blocked:parentBlocked(c,child),peer_id:c.user_low===child?c.user_high:c.user_low,own_approval:one(`SELECT status FROM private_approvals a WHERE child_id=? AND adult_id=? AND ${approvalHasMessage}`,child,c.user_low===child?c.user_high:c.user_low)?.status}))});
   });
   // These routes run before the setup gate: only the child and an approved device
   // may migrate old ciphertext. Parents never receive the child's identity keys.
