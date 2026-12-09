@@ -129,7 +129,7 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
   const [sharedOpen, setSharedOpen] = useState(false), [sharedPoll, setSharedPoll] = useState(null), [sharedRsvp, setSharedRsvp] = useState(null), [sharedAssignments, setSharedAssignments] = useState(null);
   const [editingMessage,setEditingMessage]=useState(null);
   const scheduled=useScheduledSends({channel:'nest',targetId:group.id,version,enabled:enabled&&group.joined});
-  const scroll = useRef(), bottom = useRef(), lastId = useRef(null), first = useRef(true);
+  const scroll = useRef(), lastId = useRef(null), first = useRef(true);
   const subcommunity = community.subcommunities.find(s => s.id === group.subcommunity_id);
   const canPost = group.joined && (!group.admin_only || group.is_admin);
   async function load() {
@@ -151,7 +151,7 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
     const latest = messages.at(-1)?.id;
     if (latest && latest !== lastId.current) {
       const box = scroll.current;
-      if (first.current || messages.at(-1).user_id === user.id || (box && box.scrollHeight - box.scrollTop - box.clientHeight < 350)) bottom.current?.scrollIntoView({ behavior: first.current ? 'instant' : 'smooth' });
+      if (first.current || messages.at(-1).user_id === user.id || (box && box.scrollHeight - box.scrollTop - box.clientHeight < 350)) box?.scrollTo({ top: box.scrollHeight, behavior: first.current ? 'instant' : 'smooth' });
       lastId.current = latest; first.current = false;
     }
   }, [messages]);
@@ -180,7 +180,7 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
         <button className="icon-button" aria-label="Search messages" onClick={() => { close(); setSearchOpen(!searchOpen); setSearch(''); }}><Search size={19}/></button>
         {group.joined && <button className="icon-button" aria-label={group.muted ? 'Unmute Nest' : 'Mute Nest'} onClick={() => { close(); changeMembership(() => patch(`/groups/${group.id}/membership`, { muted: !group.muted })); }}>{group.muted ? <BellOff size={19}/> : <Bell size={19}/>}</button>}
         <button className="icon-button" aria-label="Nest information" onClick={() => { close(); setInfoOpen(!infoOpen); setThreadId(null); }}><Info size={20}/></button>
-        <button className="icon-button" aria-label="Jump to latest message" onClick={() => { close(); bottom.current?.scrollIntoView({ behavior: 'smooth' }); }}><ArrowDown size={17}/></button>
+        <button className="icon-button" aria-label="Jump to latest message" onClick={() => { close(); scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' }); }}><ArrowDown size={17}/></button>
       </div>}
     </ConversationHeader>
     {searchOpen && <div className="chat-search"><Search size={17} /><input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="Search loaded messages or people…" aria-label="Search loaded messages" /><span>{search ? `${filtered.length} found` : 'Load earlier messages to search more'}</span><button className="icon-button" aria-label="Close search" onClick={() => { setSearchOpen(false); setSearch(''); }}><X size={17} /></button></div>}
@@ -194,7 +194,7 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
         {more && <button className="load-earlier" onClick={older}>Load earlier messages</button>}
         {filtered.map((m,index) => { const day = formatDay(m.created_at), previous = filtered[index-1]; return <React.Fragment key={m.id}>{(!previous || formatDay(previous.created_at) !== day) && <div className="date-divider"><span>{day}</span></div>}<Message message={{...m,parent_body:messagePreview(messages.find(p=>p.id===m.reply_to && !p.decryptionError)) || m.parent_body,parent_name:messages.find(p=>p.id===m.reply_to)?.name || m.parent_name}} own={m.user_id === user.id} {...messageProps} /></React.Fragment>; })}
         {!!search && !filtered.length && <Empty icon={Search} title="Nothing here just yet.">Try a different name or phrase.</Empty>}
-      </>}<ScheduledPreviews key={group.id} state={scheduled} channel="nest" targetId={group.id} search={search} onThread={messageProps.onThread} onRefresh={onRefresh}/><div ref={bottom} />
+      </>}<ScheduledPreviews key={group.id} state={scheduled} channel="nest" targetId={group.id} search={search} onThread={messageProps.onThread} onRefresh={onRefresh}/>
     </div>
     <div className="chat-bottom">
       {canPost ? <Composer group={group} onMembers={() => onModal({kind:'members',group})} reply={reply} setReply={setReply} onSent={async () => { await load(); await onRefresh(); }} notify={notify} /> : !group.joined ? <div className="join-group-banner"><div><strong>There’s room for you here.</strong><p>Join to send messages and stay in the loop.</p></div><button className="button primary" onClick={() => changeMembership(() => post(`/groups/${group.id}/join`))}><UserPlus size={17} />Join Nest</button></div> : <div className="read-only"><ShieldCheck size={19} /><span>Only admins can post and reply in this Nest.<small>You’ll still receive updates unless you mute the Nest.</small></span></div>}

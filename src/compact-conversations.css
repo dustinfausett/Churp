@@ -1,5 +1,29 @@
+/* Claim the viewport before laying out the chat. Avoid percentage heights
+   inside the fixed native app shell and keep the history as the only scroller. */
 .app.phase-one:is(.showing-chat, :has(.private-open)) {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+}
+
+.churp-native .app.phase-one:is(.showing-chat, :has(.private-open)):not(.keyboard-open) {
+  bottom: auto;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.app.phase-one:is(.showing-chat, :has(.private-open)) > .main-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.main-content > :is(.chat-layout, .private-open) {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .app.phase-one:is(.showing-chat, :has(.private-open)) > :is(.topbar, .sidebar, .mobile-scrim, .bottom-navigation),
@@ -10,6 +34,19 @@
 .chat-panel, .private-chat {
   --compact-header-height: 58px;
   position: relative;
+  min-height: 0;
+}
+
+.chat-panel > .conversation,
+.private-chat > .private-messages {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.chat-panel > .chat-bottom,
+.private-chat > .private-chat-bottom {
+  flex: none;
 }
 
 .compact-chat-header {
