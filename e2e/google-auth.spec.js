@@ -114,3 +114,21 @@ test('Google sign-in does not silently create an account, while explicit signup 
     expect(f.errors).toEqual([]);
   } finally { await f.close(); }
 });
+
+
+test('one Google button after switching authentication modes', async ({ browser }, info) => {
+  const f = await fixture(browser, info), { page } = f;
+  try {
+    const google = page.locator('.auth-form-wrap .google-sign-in');
+    const button = page.getByRole('button', { name: 'Continue with Google', exact: true });
+    const switchMode = page.locator('.auth-switch');
+    await page.goto('/');
+    await expect(button).toHaveCount(1);
+    for (const mode of ['Create an account', 'Sign in', 'Create an account']) {
+      await switchMode.getByRole('button', { name: mode, exact: true }).click();
+      await expect(google).toHaveCount(1);
+      await expect(button).toHaveCount(1);
+    }
+    expect(f.errors).toEqual([]);
+  } finally { await f.close(); }
+});
