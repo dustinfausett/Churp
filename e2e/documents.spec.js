@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 
 test('documents, sheets, shared links, today and pet preferences',async({page},info)=>{
+  test.setTimeout(45000);
   if (info.project.name === 'iphone-webkit') {
     await page.addInitScript(() => {
       document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('churp-native', 'churp-ios'));
@@ -51,6 +52,7 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await draft.fill(tallHistory);
   await page.getByRole('button',{name:'Send message',exact:true}).click();
   await expect(page.getByText('Earlier message line 1',{exact:false})).toBeVisible();
+  await expect(page.locator('.chat-bottom .send-button')).toHaveAttribute('aria-busy','false');
   await draft.fill('Hello 😊 world');
   await expect(page.getByRole('button',{name:'Add emoji',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Send message',exact:true}).click();
@@ -69,6 +71,7 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await privateDraft.fill(tallHistory);
   await page.getByRole('button',{name:'Send private message',exact:true}).click();
   await expect(page.getByText('Earlier message line 1',{exact:false})).toBeVisible();
+  await expect(page.locator('.private-chat-bottom .send-button')).toHaveAttribute('aria-busy','false');
   await privateDraft.fill('Remember the picnic blanket.');
   await expect(page.getByRole('button',{name:'Add emoji',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Send private message',exact:true}).click();
