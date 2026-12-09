@@ -1,11 +1,14 @@
 import {useLayoutEffect, useRef} from 'react';
 
-const followDistance = 48;
+const scrollTolerance = 2;
+const inputWindow = 1200;
+const scrollKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
 export default function useConversationHistory(conversationId, latestId, ownLatest, follow = true) {
   const viewport = useRef(null);
   const history = useRef(null);
   const pinned = useRef(true);
+  const lastScrollInput = useRef(-Infinity);
   const prepend = useRef(null);
   const previousLatest = useRef(null);
 
@@ -19,17 +22,44 @@ export default function useConversationHistory(conversationId, latestId, ownLate
     return Math.max(0, Math.min(box.scrollHeight - box.clientHeight, box.scrollTop + contentBottom - bounds.bottom + gap));
   }
 
-  function jumpToLatest() {
-    pinned.current = true;
+  function alignLatest() {
     const box = viewport.current;
     const top = latestTop();
-    if (box && Math.abs(box.scrollTop - top) > 1) box.scrollTo({top, behavior: 'instant'});
+    if (box && Math.abs(box.scrollTop - top) > scrollTolerance) box.scrollTo({top, behavior: 'instant'});
+  }
+
+  function jumpToLatest() {
+    pinned.current = true;
+    lastScrollInput.current = -Infinity;
+    alignLatest();
+  }
+
+  function markScrollInput() {
+    lastScrollInput.current = performance.now();
   }
 
   function onScroll() {
     const box = viewport.current;
-    if (follow && box) pinned.current = Math.abs(box.scrollTop - latestTop()) <= followDistance;
+    if (!follow || !box) return;
+    const atLatest = Math.abs(box.scrollTop - latestTop()) <= scrollTolerance;
+    if (performance.now() - lastScrollInput.current < inputWindow || !pinned.current) {
+      pinned.current = atLatest;
+    } else if (!atLatest) {
+      alignLatest();
+    }
   }
+
+  const scrollHandlers = {
+    onScroll,
+    onWheel: markScrollInput,
+    onTouchMove: markScrollInput,
+    onKeyDown: event => {
+      if (event.target === event.currentTarget && scrollKeys.has(event.key)) markScrollInput();
+    },
+    onPointerDown: event => {
+      if (event.pointerType === 'mouse' && event.target === event.currentTarget) markScrollInput();
+    }
+  };
 
   function preservePositionOnPrepend() {
     const box = viewport.current;
@@ -40,6 +70,7 @@ export default function useConversationHistory(conversationId, latestId, ownLate
 
   useLayoutEffect(() => {
     pinned.current = true;
+    lastScrollInput.current = -Infinity;
     prepend.current = null;
     previousLatest.current = null;
   }, [conversationId]);
@@ -54,9 +85,11 @@ export default function useConversationHistory(conversationId, latestId, ownLate
       box.scrollTop = top + content.offsetHeight - height;
       return;
     }
+    const firstMessageLoad = latestId != null && previousLatest.current == null;
     const changed = latestId != null && latestId !== previousLatest.current;
     previousLatest.current = latestId;
-    if (follow && (pinned.current || (changed && ownLatest))) jumpToLatest();
+    if (follow && (firstMessageLoad || (changed && ownLatest))) jumpToLatest();
+    else if (follow && pinned.current) alignLatest();
   });
 
   useLayoutEffect(() => {
@@ -64,12 +97,18 @@ export default function useConversationHistory(conversationId, latestId, ownLate
     const content = history.current;
     if (!follow || !box || !content) return;
     const observer = new ResizeObserver(() => {
-      if (pinned.current) jumpToLatest();
+      if (pinned.current) alignLatest();
     });
     observer.observe(box);
     observer.observe(content);
-    return () => observer.disconnect();
+    const frame = requestAnimationFrame(() => {
+      if (pinned.current) alignLatest();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [conversationId, follow]);
 
-  return {viewport, history, onScroll, jumpToLatest, preservePositionOnPrepend};
+  return {viewport, history, scrollHandlers, jumpToLatest, preservePositionOnPrepend};
 }

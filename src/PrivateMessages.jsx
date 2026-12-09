@@ -28,7 +28,7 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  useEffect(()=>{const url=new URL(window.location.href);if(channel==='phone')url.searchParams.set('phone_texts','1');else url.searchParams.delete('phone_texts');history.replaceState({},'',url);},[channel]);
  const {enabled}=useEncryption();const [list,setList]=useState([]),[messages,setMessages]=useState([]),[error,setError]=useState(''),[body,setBody]=useState(''),[files,setFiles]=useState([]),[busy,setBusy]=useState(false),[uploading,setUploading]=useState(false),[more,setMore]=useState(false),[revision,setRevision]=useState(0),[retry,setRetry]=useState(null);const textarea=useRef(),filePicker=useRef();
  const latest = messages.at(-1);
- const {viewport, history: historyContent, onScroll, jumpToLatest, preservePositionOnPrepend} =
+ const {viewport, history: historyContent, scrollHandlers, jumpToLatest, preservePositionOnPrepend} =
    useConversationHistory(channel === 'churp' ? conversationId : null, latest?.id, latest?.user_id === user.id);
  const refresh=()=>setRevision(n=>n+1),current=list.find(c=>c.id===conversationId);
  useEffect(()=>{let active=true;api('/private/conversations').then(r=>{if(active)setList(r.conversations);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[version,revision,conversationId]);
@@ -77,7 +77,7 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  {!current?.inactive&&current?.approval_required&&current?.can_introduce&&<p className="info-banner">Your first message goes to the linked parents for review. The other participant receives it only after approval. Youth-to-youth conversations need a parent from each family.</p>}{current?.supervised&&<p className="info-banner private-supervision"><ShieldCheck size={17}/>Parent-supervised: parents linked to either youth account can read messages and attachments in this conversation.</p>}
  {error&&<p className="error-banner" role="alert">{error}<button className="text-button" onClick={refresh}>Retry</button></p>}
  </div>
- <div className="private-messages" ref={viewport} onScroll={onScroll}>
+ <div className="private-messages" ref={viewport} tabIndex={0} {...scrollHandlers}>
  <div className="private-history" ref={historyContent}>
  {more&&<button className="text-button" onClick={async()=>{try{const r=await api(`/private/conversations/${conversationId}/messages?before=${messages[0].id}`),plain=await decryptPrivate(conversationId,r.messages);preservePositionOnPrepend();setMessages(m=>[...plain.filter(message=>!m.some(existing=>existing.id===message.id)),...m]);setMore(r.more);}catch(e){setError(e.message);}}}>Load earlier messages</button>}{!messages.length&&<div className="personal-empty"><NavigationArt kind="messages"/><p>{current?.supervised?'This conversation is also readable by linked parents.':current?.user_low===current?.user_high?'A place for your notes, uploads and reminders.':`This conversation is shared only with you and ${current?.name||'the other participant'}.`}</p></div>}{messages.map(m=><PrivateMessage key={m.id} message={m} user={user} supervised={current?.supervised} pending={current?.approval_required} canEdit={!!enabled&&!blocked&&!current?.inactive&&!current?.parent_blocked&&!current?.approval_required} onEdit={setEditing} onDelete={deleteMessage} notify={notify}/>)}
  </div>

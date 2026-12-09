@@ -129,7 +129,7 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
   const [editingMessage,setEditingMessage]=useState(null);
   const scheduled=useScheduledSends({channel:'nest',targetId:group.id,version,enabled:enabled&&group.joined});
   const latest = messages.at(-1);
-  const {viewport, history, onScroll, jumpToLatest, preservePositionOnPrepend} =
+  const {viewport, history, scrollHandlers, jumpToLatest, preservePositionOnPrepend} =
     useConversationHistory(group.id, latest?.id, latest?.user_id === user.id, !searchOpen);
   const subcommunity = community.subcommunities.find(s => s.id === group.subcommunity_id);
   const canPost = group.joined && (!group.admin_only || group.is_admin);
@@ -176,7 +176,7 @@ export default function Chat({ community, group, user, version, onRefresh, onMod
       </div>}
     </ConversationHeader>
     {searchOpen && <div className="chat-search"><Search size={17} /><input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="Search loaded messages or people…" aria-label="Search loaded messages" /><span>{search ? `${filtered.length} found` : 'Load earlier messages to search more'}</span><button className="icon-button" aria-label="Close search" onClick={() => { setSearchOpen(false); setSearch(''); }}><X size={17} /></button></div>}
-    <div className="conversation" ref={viewport} onScroll={onScroll}>
+    <div className="conversation" ref={viewport} tabIndex={0} {...scrollHandlers}>
       <div ref={history}>
       {enabled && group.joined && migration.pending>0 && <div className="encryption-history-note" role="status"><strong>Earlier history is awaiting encryption.</strong><p>{migration.error || 'Earlier server-stored history has not finished converting. Some readers may need to set up encrypted messaging. Retry to continue conversion and cleanup. New messages are encrypted.'}</p><button className="text-button" disabled={migration.busy} onClick={()=>setMigrationRetry(n=>n+1)}>{migration.busy ? 'Converting…' : 'Retry history conversion'}</button></div>}
       {enabled && !group.joined && <div className="encryption-history-note">{group.hide_history ? 'Join this Nest to receive messages from that point onward. Earlier messages are not shared with new members.' : 'Join this Nest to see its messages and shared chat history.'}</div>}
