@@ -44,7 +44,7 @@ export function ScheduledPreviews({state,channel,targetId,threadId=null,search='
      {batch&&<p className="scheduled-batch-note">Part of a scheduled batch. Editing, rescheduling or cancelling here applies to the whole batch.</p>}
     </div>
    </article></MessageFocus>;
-  })}<div ref={anchor}/>
+  })}{rows.length>0&&<div ref={anchor}/>}
   {editor&&createPortal(<ScheduledEditor row={editor.row} action={editor.action} onClose={()=>setEditor(null)} onSaved={done}/>,document.body)}
  </>;
 }
