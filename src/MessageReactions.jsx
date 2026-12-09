@@ -27,7 +27,11 @@ export function ReactionsProvider({channel,messages,user,version,canReact=true,c
     if(!latest.can_react)throw new Error('Reactions are paused for this conversation.');
     if(mine?.invalid)throw new Error('Your earlier reactions could not be unlocked. Refresh or restore your encryption keys before changing them.');
     const emojis=toggleReaction(mine?.emojis||[],emoji),expectedVersion=mine?.version||0;
-    const body=encrypted?await sealReactions(channel,messageId,emojis,expectedVersion,latest.roster):{expectedVersion,clientId:crypto.randomUUID(),reactionCount:emojis.length,body:JSON.stringify(emojis)};
+    const addedAt=emojis.map(value=>{
+     const index=mine?.emojis.indexOf(value)??-1;
+     return index<0?Date.now():mine.addedAt?.[index]||0;
+    });
+    const body=encrypted?await sealReactions(channel,messageId,emojis,expectedVersion,latest.roster,addedAt):{expectedVersion,clientId:crypto.randomUUID(),reactionCount:emojis.length,body:JSON.stringify(emojis)};
     try{const result=await api(path,{method:'PUT',body});const values=await decryptReactions(result.states,encrypted);setRows(old=>merge(old,values));return;}
     catch(error){if(error.status!==409||attempt===1)throw error;}
    }
@@ -41,7 +45,13 @@ export default function MessageReactions({message,mode='summary',onChoose,onErro
  useEffect(()=>{if(!open)return;const outside=e=>{if(!root.current?.contains(e.target))setOpen(false);};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);},[open]);
  if(!context||message.deleted||message.decryptionError||(mode==='controls'&&!context.canReact))return null;
  const {rows,user,react,busy,canReact}=context,states=rows.filter(r=>r.message_id===message.id&&!r.invalid),mine=states.find(r=>r.user_id===user.id)?.emojis||[],working=busy.has(message.id),summary=new Map();
- for(const row of states)for(const emoji of row.emojis){if(!summary.has(emoji))summary.set(emoji,[]);summary.get(emoji).push(row.user_id===user.id?'You':row.name);}
+ // Existing reactions have no timestamps, so their saved row and emoji order is retained.
+ const ordered=states.flatMap(row=>row.emojis.map((emoji,index)=>({row,emoji,index,addedAt:row.addedAt?.[index]||0})))
+  .sort((a,b)=>a.addedAt-b.addedAt||a.row.id-b.row.id||a.index-b.index);
+ for(const {row,emoji} of ordered){
+  if(!summary.has(emoji))summary.set(emoji,[]);
+  summary.get(emoji).push(row.user_id===user.id?'You':row.name);
+ }
  async function choose(emoji){setError('');setOpen(false);onChoose?.();try{await react(message.id,emoji);}catch(e){if(onError)onError(e);else setError(e.message);}}
  const choices=REACTION_EMOJIS.filter(item=>item.label.toLowerCase().includes(search.toLowerCase())||item.emoji===search);
  return <div className="message-reactions" data-message-id={message.id} ref={root} onKeyDown={e=>{if(open&&e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);more.current?.focus();}}}>

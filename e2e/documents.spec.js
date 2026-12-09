@@ -1,8 +1,10 @@
 import {test,expect} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
+import pngjs from 'pngjs';
+const sampleImage=pngjs.PNG.sync.write(new pngjs.PNG({width:2,height:2}));
 
 test('documents, sheets, shared links, today and pet preferences',async({page},info)=>{
-  test.setTimeout(45000);
+  test.setTimeout(70000);
   if (info.project.name === 'iphone-webkit') {
     await page.addInitScript(() => {
       document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('churp-native', 'churp-ios'));
@@ -47,6 +49,8 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await page.getByRole('button',{name:'Close dialog',exact:true}).click();
   await page.goto(`/?community=${tree.id}&group=${nest.id}`);
   await expect(page.locator('.chat-layout')).toHaveCSS('animation-name','none');
+  await verifyImageViewer(page, '.chat-bottom .composer input[accept="image/*"]', 'Send message', 'nest-photo.png');
+  await expect(page.locator('.chat-bottom .send-button')).toHaveAttribute('aria-busy','false');
   const tallHistory=Array.from({length:40},(_, index)=>`Earlier message line ${index+1}`).join('\n');
   const draft=page.getByRole('textbox',{name:'Write a message',exact:true});
   await draft.fill(tallHistory);
@@ -63,6 +67,21 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await page.locator('.conversation').evaluate(el=>{el.scrollTop-=200;});
   await expectAtLatest(page.locator('.conversation'), latestNestMessage);
   await expectChatGeometry(page, '.chat-panel', '.conversation', '.chat-bottom');
+  const nestItem=page.locator('.conversation .message').filter({hasText:'Hello 😊 world'});
+  for(const choice of ['Heart','Thumbs up']){
+    await nestItem.press('Enter');
+    const options=page.getByRole('dialog',{name:'Message options'});
+    await options.getByRole('button',{name:`React with ${choice}`,exact:true}).click();
+    await expect(options).toHaveCount(0);
+    await expect(nestItem.getByRole('button',{name:choice==='Heart'?/^❤️:/:/^👍:/})).toBeVisible();
+  }
+  const positions=await nestItem.evaluate(el=>{
+    const bubble=el.querySelector('.message-bubble').getBoundingClientRect();
+    const [first,latest]=[...el.querySelectorAll('.reaction-chip')].map(chip=>chip.getBoundingClientRect());
+    return {order:first.left<latest.left,overlap:(bubble.bottom-latest.top)/latest.height};
+  });
+  expect(positions.order).toBe(true);
+  expect(positions.overlap).toBeCloseTo(0.1,1);
   await page.getByRole('button',{name:'Back to Tree',exact:true}).click();
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Messages',exact:true}).click();
   let releaseHistory;
@@ -114,6 +133,7 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await expect(page.getByText('Remember the picnic blanket.',{exact:true})).not.toBeInViewport();
   await oldMessage.evaluate(message=>{message.style.minHeight=`${message.offsetHeight+300}px`;});
   await expect.poll(()=>privateHistory.evaluate(el=>el.scrollTop)).toBe(0);
+  await verifyImageViewer(page, '.private-composer input[type=file]', 'Send private message', 'private-photo.png');
   await page.getByRole('button',{name:'Back to private conversations',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
   expect(errors).toEqual([]);
@@ -135,4 +155,19 @@ async function expectChatGeometry(page, panel, history, composer) {
 async function expectAtLatest(history, latestMessage) {
   await expect(latestMessage).toBeInViewport({ratio:1});
   await expect.poll(() => history.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop)).toBeLessThanOrEqual(2);
+}
+
+async function verifyImageViewer(page, input, sendLabel, name) {
+  await page.locator(input).setInputFiles({name, mimeType:'image/png', buffer:sampleImage});
+  const draft=page.getByRole('textbox',{name:sendLabel==='Send message'?'Write a message':'Write a private message',exact:true});
+  await draft.focus();
+  await page.getByRole('button',{name:sendLabel,exact:true}).click();
+  const trigger=page.getByRole('button',{name:`Open image: ${name}`,exact:true});
+  await trigger.click();
+  const viewer=page.getByRole('dialog',{name,exact:true});
+  await expect(viewer.getByRole('img',{name,exact:true})).toBeVisible();
+  await expect.poll(()=>viewer.evaluate(el=>Math.abs(el.clientHeight-innerHeight))).toBeLessThanOrEqual(2);
+  await expect.poll(()=>viewer.getByRole('img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+  await viewer.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await expect(viewer).toHaveCount(0);
 }
