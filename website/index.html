@@ -41,12 +41,15 @@
     </section>
 
     <section id="how-it-works" class="band structure" aria-labelledby="structure-heading"><div class="wrap">
-      <div class="intro"><h2 id="structure-heading">One Tree. Room for every conversation.</h2><p>Keep whole-group announcements, smaller conversations, and private planning in the same community.</p></div>
-      <div class="structure-grid">
-        <article class="structure-card"><span class="space-art" aria-hidden="true"><svg viewBox="115 100 700 700"><image href="/brand/previews/churp-tree-nest-icons.webp" width="1774" height="887"/></svg></span><h3>Tree</h3><p>Your whole community. Invite people to one Tree for your family, school, church, or team.</p></article>
-        <article class="structure-card"><span class="space-art"><img src="/brand/previews/churp-branch-proposed.webp" alt="" width="116" height="105" loading="lazy"></span><h3>Branch</h3><p>An optional way to group related Nests. Delegate admin access to the people who look after that Branch.</p></article>
-        <article class="structure-card"><span class="space-art" aria-hidden="true"><svg viewBox="965 170 750 750"><image href="/brand/previews/churp-tree-nest-icons.webp" width="1774" height="887"/></svg></span><h3>Nest</h3><p>A chat for one topic or team. Make it discoverable within your Tree or private by invitation.</p></article>
-      </div>
+      <figure class="structure-infographic" aria-labelledby="structure-heading">
+        <h2 class="visually-hidden" id="structure-heading">How Churp works</h2>
+        <img src="./screens/how-churp-works.png" alt="" width="1536" height="1024" loading="lazy">
+        <dl class="structure-text">
+          <div><dt>Tree</dt><dd>A Tree brings your whole community together, whether it’s a church, a school, a family, or a team.</dd></div>
+          <div><dt>Branch</dt><dd>Branches organize parts of your community, like ministries in a church or grade levels in a school.</dd></div>
+          <div><dt>Nest</dt><dd>A Nest is a group chat for a specific topic or team, like the choir or a classroom.</dd></div>
+        </dl>
+      </figure>
       <div id="your-people" class="audience">
         <div><h3 id="audience-heading">What would your Tree look like?</h3><p>Explore three example communities.</p>
           <div class="audience-tabs" role="group" aria-label="Example communities">
@@ -56,11 +59,24 @@
           </div>
           <div class="audience-story" aria-live="polite"><h4 id="audience-title">From the classroom to the carpool.</h4><p id="audience-description">Keep school announcements, class conversations, and volunteer plans in their own Nests. Parents can join what matters to their family.</p><div class="tags" id="audience-tags"><span>Class updates</span><span>Parent connections</span><span>Volunteer plans</span></div></div>
         </div>
-        <figure class="tree-preview" aria-label="Example Tree layout">
-          <figcaption><span>Tree</span><strong id="demo-tree">The Maplewood School</strong><small id="demo-caption">Good things grow here.</small></figcaption>
-          <div class="tree-row"><span>Nest</span><strong id="demo-pinned">School announcements</strong></div>
-          <div class="tree-row branch"><span>Branch</span><strong id="demo-branch">Classroom connections</strong></div>
-          <div class="tree-children"><div class="tree-row"><span>Nest</span><strong id="demo-first">Mrs. Taylor’s class</strong></div><div class="tree-row"><span>Nest</span><strong id="demo-second">Field trip crew</strong></div></div>
+        <figure class="tree-preview" aria-label="Example Tree screen in Churp">
+          <div class="preview-topbar" aria-hidden="true"><svg class="preview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="preview-avatar" data-tree-initials>MS</span><span class="preview-topbar-name"><strong data-tree-name>The Maplewood School</strong><small>Your Tree</small></span><svg viewBox="0 0 512 470" class="preview-bird" aria-hidden="true"><image href="/brand/previews/churp-bird-poses.webp" width="1536" height="1024"/></svg></div>
+          <div class="preview-content">
+            <figcaption class="preview-banner"><span class="preview-avatar" aria-hidden="true" data-tree-initials>MS</span><div><strong id="demo-tree">The Maplewood School</strong><small id="demo-caption">Good things grow here.</small></div><svg viewBox="0 0 512 470" class="preview-bird" aria-hidden="true"><image href="/brand/previews/churp-bird-poses.webp" width="1536" height="1024"/></svg><span class="preview-calendar" aria-hidden="true"><svg class="preview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v4m10-4v4M4 10h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1m3 9h2m4 0h2m-8 3h2"/></svg></span></figcaption>
+            <h4 class="preview-section-title"><span aria-hidden="true">⌖</span> Pinned Nests</h4>
+            <div class="tree-row"><span class="preview-avatar" aria-hidden="true" data-row-initials="pinned">SA</span><strong id="demo-pinned">School announcements</strong><svg class="preview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="preview-more" aria-hidden="true">···</span></div>
+            <h4 class="preview-section-title">Branches &amp; Nests you’ve joined</h4>
+            <div class="tree-row branch"><span class="preview-avatar" aria-hidden="true" data-row-initials="branch">CC</span><strong id="demo-branch">Classroom connections</strong><span aria-hidden="true">⌄</span><span class="preview-calendar" aria-hidden="true"><svg class="preview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v4m10-4v4M4 10h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1m3 9h2m4 0h2m-8 3h2"/></svg></span></div>
+            <div class="tree-children">
+              <div class="tree-row"><span class="preview-avatar" aria-hidden="true" data-row-initials="first">MT</span><strong id="demo-first">Mrs. Taylor’s class</strong><svg class="preview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="preview-more" aria-hidden="true">···</span></div>
+              <div class="tree-row"><span class="preview-avatar" aria-hidden="true" data-row-initials="second">FT</span><strong id="demo-second">Field trip crew</strong><svg class="preview-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="preview-more" aria-hidden="true">···</span></div>
+            </div>
+          </div>
+          <div class="preview-tabs" aria-hidden="true">
+            <span><svg viewBox="115 100 700 700"><image href="/brand/previews/churp-tree-nest-icons.webp" width="1774" height="887"/></svg>Tree</span>
+            <span><svg viewBox="15 250 1220 810"><image href="/brand/navigation/messages.webp" width="1254" height="1254"/></svg>Messages</span>
+            <span><img src="/brand/navigation/contacts.webp" alt="" width="26" height="26">Contacts</span>
+          </div>
         </figure>
       </div>
     </div></section>
