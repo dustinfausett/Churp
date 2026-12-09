@@ -58,7 +58,10 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await page.getByRole('button',{name:'Send message',exact:true}).click();
   await expect(page.locator('.message-bubble').filter({hasText:'Hello 😊 world'})).toBeInViewport();
   await page.reload();
-  await expect(page.locator('.message-bubble').filter({hasText:'Hello 😊 world'})).toBeInViewport();
+  const latestNestMessage=page.locator('.message-bubble').filter({hasText:'Hello 😊 world'});
+  await expectAtLatest(page.locator('.conversation'), latestNestMessage);
+  await page.locator('.conversation').evaluate(el=>{el.scrollTop-=200;});
+  await expectAtLatest(page.locator('.conversation'), latestNestMessage);
   await expectChatGeometry(page, '.chat-panel', '.conversation', '.chat-bottom');
   await page.getByRole('button',{name:'Back to Tree',exact:true}).click();
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Messages',exact:true}).click();
@@ -83,8 +86,11 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
 
   const privateHistory=page.locator('.private-messages');
   const oldMessage=privateHistory.locator('.private-bubble').filter({hasText:'Earlier message line 1'});
+  const latestPrivateMessage=privateHistory.locator('.private-bubble').filter({hasText:'Remember the picnic blanket.'});
+  await expectAtLatest(privateHistory, latestPrivateMessage);
   await oldMessage.evaluate(message=>{message.style.minHeight=`${message.offsetHeight+700}px`;});
-  await expect(page.getByText('Remember the picnic blanket.',{exact:true})).toBeInViewport();
+  await expectAtLatest(privateHistory, latestPrivateMessage);
+  await privateHistory.dispatchEvent('wheel',{deltaY:-1000});
   await privateHistory.evaluate(el=>{el.scrollTop=0;});
   await expect.poll(()=>privateHistory.evaluate(el=>el.scrollTop)).toBe(0);
   await expect(page.getByText('Remember the picnic blanket.',{exact:true})).not.toBeInViewport();
@@ -106,4 +112,9 @@ async function expectChatGeometry(page, panel, history, composer) {
       Math.abs(footer.bottom - window.innerHeight) <= 2 &&
       messages.bottom <= footer.top + 1;
   }, { history, composer })).toBe(true);
+}
+
+async function expectAtLatest(history, latestMessage) {
+  await expect(latestMessage).toBeInViewport({ratio:1});
+  await expect.poll(() => history.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop)).toBeLessThanOrEqual(2);
 }
