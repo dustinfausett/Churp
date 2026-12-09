@@ -1,4 +1,3 @@
-import ComposerEmoji from './ComposerEmoji';
 import { ComposerTools, ConversationHeader } from './ConversationControls';
 import {DocumentEditor,DocumentCard} from './SharedDocuments';
 import {CalendarButton} from './Calendar';
@@ -104,7 +103,6 @@ function Composer({ group, reply, setReply, onSent, notify, onMembers, thread = 
       </>}</ComposerTools>
     <textarea ref={textarea} inputMode="text" value={body} onChange={e => setBody(e.target.value)} onKeyDown={event=>messageEnterKey(event,{disabled:sending||uploading||(!body.trim()&&!files.length),onSend:()=>event.currentTarget.form.requestSubmit()})} placeholder={thread ? 'Write a reply…' : `Message ${group.name}…`} aria-label={thread ? 'Write a reply' : 'Write a message'} maxLength={10000} rows={1} enterKeyHint={isMobileMessagingDevice()?'enter':'send'} />
       <div className="compact-input-actions">
-        <ComposerEmoji textarea={textarea} value={body} onChange={setBody} disabled={sending}/>
         <button className="send-button" type="submit" aria-label="Send message" aria-busy={sending} onMouseDown={event => { if (document.activeElement === textarea.current) event.preventDefault(); }} disabled={sending || uploading || (!body.trim() && !files.length)}><Send size={17}/></button>
       </div>
     </div>

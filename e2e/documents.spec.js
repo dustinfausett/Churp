@@ -15,7 +15,6 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
   await expect(page.getByRole('button',{name:'Edit your profile'})).toBeHidden();
   await expect(page.getByRole('button',{name:'Send message',exact:true})).toBeHidden();
-  await expect(page.getByRole('button',{name:'Add emoji',exact:true})).toBeHidden();
   await expect(page.getByRole('button',{name:'Open Nest calendar',exact:true})).toBeHidden();
   await page.getByRole('button',{name:'Add to chat',exact:true}).click();
   await expect(page.getByRole('button',{name:'Members',exact:true})).toBeVisible();
@@ -48,15 +47,10 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await page.goto(`/?community=${tree.id}&group=${nest.id}`);
   await expect(page.locator('.chat-layout')).toHaveCSS('animation-name','none');
   const draft=page.getByRole('textbox',{name:'Write a message',exact:true});
-  await draft.fill('Hello world');
-  await draft.evaluate(input=>input.setSelectionRange(6,6));
-  const emojiButton=page.getByRole('button',{name:'Add emoji',exact:true});
-  const emoji=page.getByRole('group',{name:'Emoji picker'}).getByRole('button',{name:'😊',exact:true});
-  if(info.project.use.hasTouch){await emojiButton.tap();await emoji.tap();}
-  else{await emojiButton.click();await emoji.click();}
-  await expect(draft).toHaveValue('Hello 😊world');
+  await draft.fill('Hello 😊 world');
+  await expect(page.getByRole('button',{name:'Add emoji',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Send message',exact:true}).click();
-  await expect(page.locator('.message-bubble').filter({hasText:'Hello 😊world'})).toBeInViewport();
+  await expect(page.locator('.message-bubble').filter({hasText:'Hello 😊 world'})).toBeInViewport();
   await expectChatGeometry(page, '.chat-panel', '.conversation', '.chat-bottom');
   await page.getByRole('button',{name:'Back to Tree',exact:true}).click();
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Messages',exact:true}).click();
@@ -66,6 +60,7 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await page.getByRole('button',{name:'Add to private chat',exact:true}).click();
   await expect(page.getByRole('button',{name:'Attach private files',exact:true})).toBeVisible();
   await page.getByRole('textbox',{name:'Write a private message',exact:true}).fill('Remember the picnic blanket.');
+  await expect(page.getByRole('button',{name:'Add emoji',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Send private message',exact:true}).click();
   await expect(page.getByText('Remember the picnic blanket.',{exact:true})).toBeInViewport();
   await expectChatGeometry(page, '.private-chat', '.private-messages', '.private-chat-bottom');

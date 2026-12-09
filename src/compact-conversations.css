@@ -241,28 +241,20 @@
 .compact-input-actions {
   display: none;
   align-items: center;
-  gap: 3px;
   flex-shrink: 0;
 }
 
-.compact-composer-row:has(> textarea:focus) .compact-input-actions,
-.compact-input-actions:focus-within,
-.compact-input-actions:has(.composer-emoji [aria-expanded='true']) {
+.compact-composer-row > textarea:focus + .compact-input-actions,
+.compact-input-actions:focus-within {
   display: flex;
 }
 
-.compact-input-actions .icon-button,
 .compact-input-actions .send-button {
   min-width: 40px;
   min-height: 44px;
   justify-content: center;
   padding: 0;
   border-radius: 999px;
-}
-
-.compact-input-actions .emoji-picker {
-  left: auto;
-  right: 0;
 }
 
 .private-chat-notices:empty {
