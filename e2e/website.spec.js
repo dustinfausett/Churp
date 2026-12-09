@@ -5,6 +5,12 @@ test('public website presents the brand, previews communities and links into rea
   await page.goto('/website/');
   await expect(page).toHaveTitle('Churp — A little closer, together');
   await expect(page.locator('#hero-heading')).toBeVisible();
+  for(const section of ['family-safety','planning','shared-items','messaging','comparison']){
+    await expect(page.locator(`#${section} h2`)).toBeVisible();
+  }
+  await expect(page.locator('#comparison').getByRole('heading',{name:'Churp',exact:true})).toBeVisible();
+  await expect(page.locator('#comparison').getByRole('link',{name:'WhatsApp Communities',exact:false})).toHaveAttribute('href',/^https:\/\/www\.whatsapp\.com\//);
+  await expect(page.locator('#comparison').getByRole('link',{name:'Slack channels',exact:false})).toHaveAttribute('href',/^https:\/\/slack\.com\//);
   await page.getByRole('button',{name:'Our church',exact:false}).click();await expect(page.locator('#audience-title')).toContainText('Sunday gathering');await expect(page.locator('#demo-tree')).toHaveText('Maple Meadow Church');
   await page.getByRole('button',{name:'Our family',exact:false}).click();await expect(page.locator('#demo-tree')).toHaveText('The Fausett Family');
   await expect(page.locator('[data-scene="families"]')).toHaveAttribute('aria-pressed','true');
@@ -17,6 +23,12 @@ test('public website presents the brand, previews communities and links into rea
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBeTruthy();
   const broken=await page.locator('img').evaluateAll(images=>images.filter(img=>img.complete && !img.naturalWidth).map(img=>img.src));expect(broken).toEqual([]);
+  const phoneShots=page.locator('.phone-shot img');
+  await expect(phoneShots).toHaveCount(4);
+  for(const shot of await phoneShots.all()){
+    await shot.scrollIntoViewIfNeeded();
+    await expect.poll(()=>shot.evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+  }
   await page.goto('/website/');await page.screenshot({path:info.outputPath('churp-website.png'),fullPage:true});
   await expect(page.locator('[data-signup-link]').first()).toHaveAttribute('href',/\?signup=1$/);
   await page.getByRole('link',{name:'Make room for your people',exact:false}).click();await expect(page.getByRole('heading',{name:'Find your people.',exact:true})).toBeVisible();
