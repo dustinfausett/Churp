@@ -27,9 +27,6 @@ function WebGoogleSignIn({ clientId, createAccount = false, challenge, onCredent
   const [error, setError] = useState(''), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!clientId) return;
-    const container = host.current;
-    const buttonSlot = document.createElement('div');
-    container.replaceChildren(buttonSlot);
     let cancelled = false, submitting = false;
     setReady(false); setBusy(false); setError('');
     async function initialize() {
@@ -46,15 +43,13 @@ function WebGoogleSignIn({ clientId, createAccount = false, challenge, onCredent
             if (!cancelled) { setError(e.message); setReady(false); callbacks.current.onFailure?.(e); }
           } finally { if (!cancelled) setBusy(false); }
         } });
-        id.renderButton(buttonSlot, { theme: 'outline', size: 'large', shape: 'pill', width: Math.max(200, Math.min(340, Math.floor(container.clientWidth))), text: connecting ? 'signin_with' : 'continue_with' });
+        host.current.replaceChildren();
+        id.renderButton(host.current, { theme: 'outline', size: 'large', shape: 'pill', width: Math.max(200, Math.min(340, Math.floor(host.current.clientWidth))), text: connecting ? 'signin_with' : 'continue_with' });
         setReady(true);
       } catch (e) { if (!cancelled) { setError(e.message); callbacks.current.onFailure?.(e); } }
     }
     initialize();
-    return () => {
-      cancelled = true;
-      buttonSlot.remove();
-    };
+    return () => { cancelled = true; };
   }, [clientId, createAccount, challenge, connecting, attempt]);
   return <div className="google-sign-in">
     <div ref={host} className="google-button" hidden={!!error} inert={busy ? true : undefined} aria-busy={busy}/>
