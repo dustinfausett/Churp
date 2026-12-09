@@ -23,6 +23,13 @@ test('public website presents the brand, previews communities and links into rea
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBeTruthy();
   const broken=await page.locator('img').evaluateAll(images=>images.filter(img=>img.complete && !img.naturalWidth).map(img=>img.src));expect(broken).toEqual([]);
+  const infographic=page.locator('.structure-infographic img');
+  await expect(page.getByRole('heading',{name:'How Churp works',exact:true})).toHaveCount(1);
+  await infographic.scrollIntoViewIfNeeded();
+  await expect.poll(()=>infographic.evaluate(img=>img.naturalWidth)).toBe(1536);
+  const treePreview=page.getByRole('figure',{name:'Example Tree screen in Churp',exact:true});
+  await expect(treePreview.getByText('Pinned Nests')).toBeVisible();
+  await expect(treePreview.locator('[data-tree-initials]').first()).toHaveText('FF');
   const phoneShots=page.locator('.phone-shot img');
   await expect(phoneShots).toHaveCount(4);
   for(const shot of await phoneShots.all()){
