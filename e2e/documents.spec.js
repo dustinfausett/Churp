@@ -86,11 +86,7 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Messages',exact:true}).click();
   let releaseHistory;
   const historyGate=new Promise(resolve=>{releaseHistory=resolve;});
-  const delayHistory=async route=>{
-    const response=await route.fetch();
-    await historyGate;
-    await route.fulfill({response});
-  };
+  const delayHistory=async route=>{await historyGate;await route.continue();};
   await page.route(/\/api\/private\/conversations\/[^/]+\/messages$/,delayHistory);
   await page.getByRole('button',{name:/Notes to self/}).click();
   try {
@@ -99,7 +95,7 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
     releaseHistory();
   }
   await expect(page.getByText('Loading conversation…',{exact:true})).toHaveCount(0);
-  await page.unrouteAll({behavior:'wait'});
+  await page.unroute(/\/api\/private\/conversations\/[^/]+\/messages$/,delayHistory);
   await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
   await expect(page.getByRole('button',{name:'Send private message',exact:true})).toBeHidden();
   await page.getByRole('button',{name:'Add to private chat',exact:true}).click();
