@@ -86,7 +86,11 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Messages',exact:true}).click();
   let releaseHistory;
   const historyGate=new Promise(resolve=>{releaseHistory=resolve;});
-  const delayHistory=async route=>{await historyGate;await route.continue();};
+  const delayHistory=async route=>{
+    const response=await route.fetch();
+    await historyGate;
+    await route.fulfill({response});
+  };
   await page.route(/\/api\/private\/conversations\/[^/]+\/messages$/,delayHistory);
   await page.getByRole('button',{name:/Notes to self/}).click();
   try {
