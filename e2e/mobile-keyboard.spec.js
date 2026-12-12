@@ -24,7 +24,22 @@ test('the private composer stays at the bottom as the keyboard opens and closes'
     birth_date: '1990-01-01', username, name: 'Keyboard note keeper', password: 'Keyboard viewport browser fixture!'
   }});
   expect(registered.status()).toBe(201);
+  const tree=(await(await page.request.post('/api/communities',{data:{name:'Reading Tree'}})).json()).community;
+  const nest=(await(await page.request.post(`/api/communities/${tree.id}/circles`,{data:{name:'Reading Nest'}})).json()).group;
   await page.goto('/');
+  await page.getByRole('button',{name:'Edit your profile',exact:true}).click();
+  const corner=page.getByRole('dialog',{name:'Your corner'});
+  const root=page.locator('html');
+  const size=(label)=>corner.getByRole('button',{name:`${label} text size`,exact:true});
+  await expect(size('Standard')).toHaveAttribute('aria-pressed','true');
+  const baseline=await corner.locator('.settings-person strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  await size('Large').click();
+  await expect(root).toHaveAttribute('data-text-size','large');
+  await expect.poll(()=>corner.locator('.settings-person strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(baseline*1.15,1);
+  await size('Extra Large').click();
+  await expect.poll(()=>corner.locator('.settings-person strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(baseline*1.3,1);
+  await page.reload();
+  await expect(root).toHaveAttribute('data-text-size','extra-large');
   const nav = page.getByRole('navigation', {name: 'Main navigation', exact: true});
   await nav.getByRole('button', {name: 'Messages', exact: true}).click();
   await page.getByRole('button', {name: 'Open Notes to self', exact: true}).click();
@@ -35,7 +50,9 @@ test('the private composer stays at the bottom as the keyboard opens and closes'
   await expect(nav).toBeHidden();
   await expect.poll(bottom).toBe(full);
 
+  await expect(input).toHaveCSS('font-size','20.8px');
   await input.fill('Keep this draft while typing');
+  await expect(page.getByRole('button',{name:'Send private message',exact:true})).toBeVisible();
   await page.evaluate(height => window.keyboardViewport(height - 280, 20), full);
   await expect.poll(bottom).toBe(mobile ? full - 260 : full);
   await expect(page.locator('.private-messages')).toBeInViewport();
@@ -47,4 +64,12 @@ test('the private composer stays at the bottom as the keyboard opens and closes'
   await expect(input).toHaveValue('Keep this draft while typing');
   await page.getByRole('button', {name: 'Back to private conversations'}).click();
   await expect(nav).toBeVisible();
+
+  await page.goto(`/?community=${tree.id}&group=${nest.id}`);
+  const draft=page.getByRole('textbox',{name:'Write a message',exact:true});
+  await expect(draft).toHaveCSS('font-size','20.8px');
+  await draft.fill('A message in Extra Large.');
+  await page.getByRole('button',{name:'Send message',exact:true}).click();
+  await expect(page.getByText('A message in Extra Large.',{exact:true})).toBeInViewport();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

@@ -10,6 +10,60 @@ const choices = [
   {value: 'dark', label: 'Dark', Icon: Moon},
 ];
 
+const textSizes = [
+  {value: 'standard', label: 'Standard'},
+  {value: 'large', label: 'Large'},
+  {value: 'extra-large', label: 'Extra Large'},
+];
+
+function savedTextSize(userId) {
+  if (!userId) return 'standard';
+  try {
+    const value = localStorage.getItem(`churp:text-size:${userId}`);
+    if (textSizes.some(choice => choice.value === value)) return value;
+  } catch {}
+  return 'standard';
+}
+
+function useTextSize(userId) {
+  const [selection, setSelection] = useState(null);
+  const size = selection && selection.userId === userId ? selection.size : savedTextSize(userId);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.textSize = size;
+  }, [size]);
+  useEffect(() => {
+    const key = `churp:text-size:${userId}`;
+    function sync(event) {
+      if (event.key === key || event.key === null) {
+        setSelection({userId, size: savedTextSize(userId)});
+      }
+    }
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [userId]);
+  return {
+    size,
+    onSelect(value) {
+      try {
+        localStorage.setItem(`churp:text-size:${userId}`, value);
+      } catch {}
+      setSelection({userId, size: value});
+    },
+  };
+}
+
+export function TextSizeSwitch({size, onSelect}) {
+  return <div className="appearance-switch text-size-switch" role="group" aria-label="Text size">
+    {textSizes.map(({value, label}) =>
+      <button key={value} type="button" aria-label={`${label} text size`}
+        aria-pressed={size === value} title={label} data-text-choice={value}
+        onClick={() => onSelect(value)}>
+        <span aria-hidden="true">A</span>
+      </button>
+    )}
+  </div>;
+}
+
 function savedMode(userId) {
   if (!userId) return 'system';
   try {
@@ -20,6 +74,7 @@ function savedMode(userId) {
 }
 
 export function useAppearance(userId) {
+  const textSize = useTextSize(userId);
   const [selection, setSelection] = useState(null);
   const mode = selection && selection.userId === userId ? selection.mode : savedMode(userId);
 
@@ -63,6 +118,7 @@ export function useAppearance(userId) {
 
   return {
     mode,
+    textSize,
     onSelect(value) {
       try {
         localStorage.setItem(`churp:appearance:${userId}`, value);

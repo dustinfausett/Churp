@@ -31,6 +31,9 @@ export default function appearanceCss() {
       const palette = new Map();
       root.walkDecls(declaration => {
         const {prop} = declaration;
+        if (['font-size', 'line-height', 'font'].includes(prop)) {
+          declaration.value = declaration.value.replace(/\b(\d*\.?\d+px)\b/g, 'calc($1 * var(--churp-text-scale, 1))');
+        }
         const role = /^(?:background|box-shadow|text-shadow)/.test(prop) ? 'surface'
           : /^(?:border|outline)/.test(prop) || /(?:^--border$|-border$)/.test(prop) ? 'border'
           : surfaceVariables.has(prop) ? 'surface'

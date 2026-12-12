@@ -53,3 +53,30 @@
 
 .profile-settings .pet-animation-setting { display:flex; align-items:center; gap:10px; align-self:flex-start; min-height:44px; }
 .pet-animation-setting input[type="checkbox"] { flex:0 0 22px; width:22px; height:22px; margin:0; padding:0; accent-color:#667e40; }
+
+.settings-person { padding: 4px 0 12px; }
+.settings-person span:not(.avatar) { overflow-wrap: anywhere; }
+.settings-display-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.settings-display-options > div {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+.settings-display-options > div:last-child {
+  margin-inline-start: auto;
+  justify-items: end;
+}
+.settings-display-options > div > span {
+  font-size: 12px;
+  font-weight: 800;
+}
+.settings-display-options .appearance-switch {
+  grid-template-columns: repeat(3, 44px);
+  margin: 0;
+}

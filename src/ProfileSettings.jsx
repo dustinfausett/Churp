@@ -21,7 +21,7 @@ import { AVATARS } from '../shared/avatars';
 import { BIRDS, getBird } from '../shared/birds';
 import { api,post } from './api';
 import './profile-settings.css';
-import {AppearanceSwitch} from './appearance';
+import {AppearanceSwitch,TextSizeSwitch} from './appearance';
 
 const sections=[
   {id:'profile',title:'Profile & avatar',description:'Your name and profile picture',icon:UserRound},
@@ -38,7 +38,7 @@ export default function ProfileSettings({user,config,appearance,onClose,onSave,o
   const selected=sections.find(s=>s.id===section);
   // Each screen starts at its heading instead of inheriting the previous scroll position.
   useEffect(()=>{if(!section)return;content.current?.closest('.modal')?.scrollTo(0,0);content.current?.querySelector('.settings-back')?.focus();},[section]);
-  return <Modal title={selected?.title || 'Your corner'} subtitle={selected ? undefined : 'A little space for you.'} onClose={onClose}>
+  return <Modal title={selected?.title || 'Your corner'} onClose={onClose}>
     <div ref={content} className={`profile-settings ${section ? 'settings-detail' : 'settings-home'}`}>
       {section ? <><button type="button" className="text-button settings-back" onClick={()=>setSection(null)}><ArrowLeft size={17}/>Back to your settings</button>
         {section==='reports' && <SafetyReports/>}
@@ -50,8 +50,11 @@ export default function ProfileSettings({user,config,appearance,onClose,onSave,o
         {section==='legal' && <section className="settings-section"><p>Read Churp’s policies without signing in. Each document opens in a separate tab.</p><nav className="policy-links" aria-label="Churp policies">{legalLinks.map(link=><a key={link.path} href={link.path} target="_blank" rel="noopener noreferrer">{link.title}<ChevronRight size={17}/></a>)}</nav><p className="small-text muted">{policyStatus}</p></section>}
         {section==='notifications'  && <NotificationScreen config={config} user={user}/>}
       </>:<>
-        <AppearanceSwitch {...appearance}/>
         <div className="settings-person"><FamilyAlertAvatar user={user} size={64}/><div><strong>{user.name}</strong><span>@{user.username}</span></div></div>
+        <div className="settings-display-options">
+          <div><span>Text size</span><TextSizeSwitch {...appearance.textSize}/></div>
+          <div><span>Day / Night</span><AppearanceSwitch mode={appearance.mode} onSelect={appearance.onSelect}/></div>
+        </div>
         <nav className="settings-menu" aria-label="Your settings">{sections.map(({id,title,description,icon:Icon})=><button key={id} className={id==='family'&&familyNeedsAction(user)?'family-menu-alert':undefined} type="button" aria-label={title} onClick={()=>setSection(id)}><span className={`settings-menu-icon ${id==='pet' ? 'pet-menu-icon' : ''} ${id==='family'&&familyNeedsAction(user)?'family-action-glow':''}`}>{Icon?<Icon size={22}/>:<Bird birdId={user.bird_id}/>}<UnreadEgg active={id==='family'&&familyNeedsAction(user)}/></span><span><strong>{title}{id==='reports'&&user.reports?.pending>0?` (${user.reports.pending})`:null}{id==='family'&&user.family?.pending_reviews>0?` (${user.family.pending_reviews})`:null}</strong><small>{description}</small></span><ChevronRight size={18}/></button>)}</nav>
         <button className="text-button danger settings-sign-out" onClick={onLogout}><LogOut size={17}/>Sign out of Churp</button>
       </>}
