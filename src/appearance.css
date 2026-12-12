@@ -42,8 +42,8 @@
   --appearance-344727: #edf4df;
 }
 
-:root[data-text-size="large"] { --churp-text-scale: 1.15; }
-:root[data-text-size="extra-large"] { --churp-text-scale: 1.3; }
+:root[data-text-size="large"] { --churp-text-scale: 1.25; }
+:root[data-text-size="extra-large"] { --churp-text-scale: 1.5; }
 
 .text-size-switch button { font-weight: 800; }
 .text-size-switch [data-text-choice="standard"] { font-size: 14px; }

@@ -35,9 +35,9 @@ test('the private composer stays at the bottom as the keyboard opens and closes'
   const baseline=await corner.locator('.settings-person strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
   await size('Large').click();
   await expect(root).toHaveAttribute('data-text-size','large');
-  await expect.poll(()=>corner.locator('.settings-person strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(baseline*1.15,1);
+  await expect.poll(()=>corner.locator('.settings-person strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(baseline*1.25,1);
   await size('Extra Large').click();
-  await expect.poll(()=>corner.locator('.settings-person strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(baseline*1.3,1);
+  await expect.poll(()=>corner.locator('.settings-person strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(baseline*1.5,1);
   await page.reload();
   await expect(root).toHaveAttribute('data-text-size','extra-large');
   const nav = page.getByRole('navigation', {name: 'Main navigation', exact: true});
@@ -50,7 +50,7 @@ test('the private composer stays at the bottom as the keyboard opens and closes'
   await expect(nav).toBeHidden();
   await expect.poll(bottom).toBe(full);
 
-  await expect.poll(()=>input.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(20.8,1);
+  await expect.poll(()=>input.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(24,1);
   await input.fill('Keep this draft while typing');
   await expect(page.getByRole('button',{name:'Send private message',exact:true})).toBeVisible();
   await page.evaluate(height => window.keyboardViewport(height - 280, 20), full);
@@ -67,7 +67,7 @@ test('the private composer stays at the bottom as the keyboard opens and closes'
 
   await page.goto(`/?community=${tree.id}&group=${nest.id}`);
   const draft=page.getByRole('textbox',{name:'Write a message',exact:true});
-  await expect.poll(()=>draft.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(20.8,1);
+  await expect.poll(()=>draft.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(24,1);
   await draft.fill('A message in Extra Large.');
   await page.getByRole('button',{name:'Send message',exact:true}).click();
   await expect(page.getByText('A message in Extra Large.',{exact:true})).toBeInViewport();
