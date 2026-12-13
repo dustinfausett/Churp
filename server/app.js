@@ -215,8 +215,10 @@ export function createApp(options = {}) {
     const user = one('SELECT * FROM users WHERE username=?', username);
     // The dummy hash avoids a fast path for unknown usernames.
     const valid = await passwordMatches(password, user?.password || '00000000000000000000000000000000:' + '00'.repeat(64));
-    if (!user || !valid || !user.password) fail(401, 'Your username or password is incorrect.');
-    res.json({ user: session(res, user) });
+    if(user?.password&&valid)return res.json({user:session(res,user)});
+    const temporaryPasswordToken=req.body.temporaryPasswordFlow===true&&accountSecurity.claimTemporaryPassword(user,password);
+    if(temporaryPasswordToken)return res.set('Cache-Control','no-store').json({temporaryPasswordToken});
+    fail(401,'Your username or password is incorrect.');
   });
   installGoogleAuth({app,db,auth,limited:authLimit,clientId:googleClientId,production,session,publicUser,refreshUser,transaction,testing:options.testing,verifyToken:options.googleVerifyToken});
   installNativeAuth({app,db,auth,limited:authLimit,clientId:googleClientId,appUrl,transaction,session,publicUser,refreshUser,testing:options.testing,verifyToken:options.googleVerifyToken});

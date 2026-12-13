@@ -144,6 +144,13 @@ function DeleteAccount({user,onClose,onDeleted}){
 function PasswordHelp({user,onClose}){
   const password=user.signIn.startsWith('Password');
   const [sending,setSending]=useState(false),[notice,setNotice]=useState(null);
+  const [temporary,setTemporary]=useState(null),[issuing,setIssuing]=useState(false);
+  async function createTemporary(){
+    setIssuing(true);setNotice(null);
+    try{setTemporary(await post(`/admin/users/${encodeURIComponent(user.id)}/temporary-password`));}
+    catch(error){setNotice({text:error.message,error:true});}
+    finally{setIssuing(false);}
+  }
   async function sendReset(){
     setSending(true);setNotice(null);
     try {
@@ -160,9 +167,15 @@ function PasswordHelp({user,onClose}){
     {user.status==='Deleted'?<p>This account has been deleted.</p>:
       !password?<p>{user.signIn==='Google'?'This user signs in with Google. Direct them to Google Account Recovery.':'This account has no password sign-in method.'}</p>:
       user.recovery==='Verified'?<p>Ask the user to open Churp, choose <strong>Forgot password?</strong> on the sign-in screen, and enter <strong>{user.username}</strong>. Churp emails a one-use link to their verified recovery address.</p>:
-      <p>This account needs a verified recovery email for password reset. If the user is still signed in, direct them to <strong>Your corner → Account settings → Password and account recovery</strong>.</p>}
+      <p>Email reset requires a verified recovery address. You can create a temporary password to help a locked-out user sign in.</p>}
     {user.status==='Active'&&password&&user.recovery==='Verified'&&
       <button type="button" disabled={sending} onClick={sendReset}>{sending?'Sending…':'Send password reset email'}</button>}
+    {user.status==='Active'&&password&&user.access!=='Platform admin'&&
+      <button type="button" disabled={issuing} onClick={createTemporary}>{issuing?'Creating…':temporary?'Create a new temporary password':'Create temporary password'}</button>}
+    {temporary&&<div className="admin-temporary-password">
+      <label>Temporary password <input readOnly value={temporary.temporaryPassword} onFocus={e=>e.currentTarget.select()}/></label>
+      <p>Share this password privately. It expires in one hour and can be used once to reach the password-change screen.</p>
+    </div>}
     {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
   </section>;
 }
