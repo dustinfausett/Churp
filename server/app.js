@@ -1,3 +1,4 @@
+import {installAdminOverview} from './admin-overview.js';
 import { nestAudience } from './nest-history.js';
 import { installCalendars, verifyCalendarVault } from './calendars.js';
 import {installNativePush,nativePushProviders} from './native-push.js';
@@ -231,7 +232,7 @@ export function createApp(options = {}) {
   const sms=installSms({app,db,dataDir,appUrl,transaction,refreshUser,testing:options.testing,config:smsConfig,transport:options.smsTransport,autoProcess:!(options.testing&&options.smsAutoProcess===false)});
   app.use('/api', auth);
   // Nest membership updates emit their own refresh only when preferences or read state change.
-  app.use('/api',(req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&! /\/(?:read|presence)$/.test(req.path)&&!/^\/(?:groups\/[^/]+\/membership|nest-history\/[^/]+)$/.test(req.path))res.once('finish',()=>{if(res.statusCode<400)refreshUser(req.user.id);});next();});
+  app.use('/api',(req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&! /\/(?:read|presence|activity)$/.test(req.path)&&!/^\/(?:groups\/[^/]+\/membership|nest-history\/[^/]+)$/.test(req.path))res.once('finish',()=>{if(res.statusCode<400)refreshUser(req.user.id);});next();});
   app.use('/api',(req,res,next)=>{
     const setup=req.path==='/native-push/subscribe'&&req.method==='DELETE'||req.path==='/me'||/^\/me\/deletion(?:\/|$)/.test(req.path)||req.path==='/badges'||req.path==='/events'||req.path==='/sync'||/^\/family(?:\/|$)/.test(req.path)||(/^\/e2ee\//.test(req.path)&&!/^\/e2ee\/(?:uploads|legacy)(?:\/|$)/.test(req.path));
     if(setup)return next();
@@ -240,6 +241,16 @@ export function createApp(options = {}) {
   const encryption = installEncryption({app,db,uploadDir,enabled:encryptionRequired,transaction,refresh,refreshUser,group,membership,visibleCircle,testing:options.testing});
   family=installFamily({app,db,encryption,transaction,refreshUser,publicUser,testing:options.testing,onApproved:(m,c)=>{run("UPDATE scheduled_parts SET receipt=json_set(receipt,'$.status','stored') WHERE json_extract(receipt,'$.channel')='private' AND json_extract(receipt,'$.status')='pending_approval' AND json_extract(receipt,'$.id')=?",m.id);notifyDevice(m.user_id===c.user_low?c.user_high:c.user_low,{title:'New private message on Churp',body:'You have a private message.',url:`/?conversation=${c.id}`},null,{channel:'private',messageId:m.id});}});
   reports=installReports({app,db,dataDir,encryption,encryptionRequired,family,visibleCircle,joined,transaction,refresh,refreshUser});
+  const adminOverview=installAdminOverview({app,db,isPlatformAdmin:reports.isPlatform});
+  app.use('/api',(req,res,next)=>{
+    const meaningful=req.method==='POST'&&/^\/(?:communities|invitations\/accept|groups\/[^/]+\/(?:join|messages)|private\/conversations\/[^/]+\/messages|messages\/[^/]+\/(?:poll\/vote|rsvp\/respond))$/.test(req.path);
+    if(meaningful)res.once('finish',()=>{
+      if(res.statusCode>=200&&res.statusCode<300){
+        try{adminOverview.recordAction(req.user.id);}catch(error){console.error('Could not record dashboard activity',error.message);}
+      }
+    });
+    next();
+  });
   app.get('/api/backups/status',(req,res)=>{if(!reports.isPlatform(req.user.id))fail(404,'Backup settings not found.');res.json(app.locals.backups?.snapshot()||{enabled:false,configured:false,running:false,phase:'idle'});});
   app.post('/api/backups/run',rateLimit({windowMs:3600000,limit:4,keyGenerator:req=>req.user.id,message:{error:'Please wait before starting another backup.'}}),(req,res)=>{if(!reports.isPlatform(req.user.id))fail(404,'Backup settings not found.');try{if(!app.locals.backups)fail(409,'Off-site backups are not configured.');res.status(202).json(app.locals.backups.run());}catch(error){if(!error.status)error.status=409;throw error;}});
   const accountDeletion=installAccountDeletion({app,db,uploadDir,transaction,family,refresh,endSessions:id=>{for(const stream of streams.get(id)||[])stream.end();},googleClientId,googleVerifyToken:options.googleVerifyToken,testing:options.testing});
@@ -385,6 +396,7 @@ export function createApp(options = {}) {
     const id = randomUUID(), pic = avatar(req.user.id, req.body.avatar_id ?? null);
     transaction(() => {
       run('INSERT INTO communities(id,name,description,owner_id,avatar_id) VALUES (?,?,?,?,?)', id, name, desc, req.user.id, pic);
+      adminOverview.recordTree(id);
       run("INSERT INTO community_members VALUES (?,?,'owner')", id, req.user.id);
       run('UPDATE users SET last_community_id=? WHERE id=?', id, req.user.id);
     });
