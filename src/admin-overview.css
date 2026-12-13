@@ -134,3 +134,8 @@
 }
 .admin-user-options button { text-align:left; padding:6px 8px; border-radius:5px; font-size:12px; cursor:pointer; }
 .admin-user-options button:hover,.admin-user-options button:focus-visible { background:#e6eddb; }
+
+.admin-users-table td:has(.admin-edit-cell-trigger:not([hidden])) { position:relative; }
+.admin-edit-cell-trigger::after { content:""; position:absolute; inset:0; cursor:text; }
+.admin-archive-button { border:1px solid var(--admin-border); background:var(--admin-sheet); border-radius:6px; padding:5px 10px; cursor:pointer; }
+.admin-users-table .admin-edit-cell-trigger { position:static; }

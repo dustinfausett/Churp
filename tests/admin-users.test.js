@@ -36,7 +36,6 @@ test('user directory requires platform access and counts combined filters before
   assert.equal(result.total,30);
   assert.equal(result.rows.length,5);
   assert.equal(request({lastActive:'2025-10-01',treesJoined:'1'}).body.rows[0].id,'admin');
-  const deleted=request({status:'Deleted'}).body.rows[0];
-  assert.equal(deleted.name,'Deleted account');
-  assert.equal(deleted.username,null);
+  assert.equal(request({status:'Deleted'}).body.total,0);
+  assert.equal(request({}).body.total,31);
 });

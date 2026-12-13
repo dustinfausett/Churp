@@ -38,7 +38,7 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
   });
   endSessions(u.id);refresh();cleanup();res.clearCookie('gatherly_session',{path:'/'});res.json({deleted:true});
  });
- function deleteAccount(u,transfers){
+ function deleteAccount(u,transfers,{archiveName=deletedAccountName}={}){
    const trees=ownedTrees(u.id);for(const tree of trees)if((tree.members.length||transfers[tree.id])&&!tree.members.some(m=>m.id===transfers[tree.id]))fail(409,`Choose a current member to take ownership of ${tree.name}.`);
    const now=Date.now(),historyUntil=family.youth(u.id)?protectedHistoryUntil(u.birth_date):null,keepSelf=!!historyUntil&&family.parents(u.id).length>0;
    for(const tree of trees){if(tree.members.length){run('UPDATE communities SET owner_id=? WHERE id=?',transfers[tree.id],tree.id);run("UPDATE community_members SET role='owner' WHERE community_id=? AND user_id=?",tree.id,transfers[tree.id]);}else{run('UPDATE communities SET archived_at=? WHERE id=?',now,tree.id);run('DELETE FROM invitations WHERE community_id=?',tree.id);run('DELETE FROM nest_invitations WHERE group_id IN (SELECT id FROM groups WHERE community_id=?)',tree.id);}}
@@ -58,13 +58,61 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
    run('DELETE FROM e2ee_transfers WHERE user_id=?',u.id);run('DELETE FROM e2ee_devices WHERE user_id=?',u.id);run('DELETE FROM e2ee_managed_keys WHERE user_id=?',u.id);run("UPDATE e2ee_identities SET backup='',history_backup=NULL WHERE user_id=?",u.id);
    run('DELETE FROM account_tokens WHERE user_id=?',u.id);run('DELETE FROM google_auth_challenges WHERE user_id=?',u.id);run('DELETE FROM account_deletion_proofs WHERE user_id=?',u.id);run('DELETE FROM sessions WHERE user_id=?',u.id);run('DELETE FROM bird_unlocks WHERE user_id=?',u.id);
    run('UPDATE users SET deleted_at=?,deleted_protected_until=?,username=?,name=?,password=NULL,google_id=NULL,google_email=NULL,email=NULL,email_verified_at=NULL,pending_email=NULL,birth_date=NULL,avatar_id=NULL,avatar_style=\'portrait\',avatar_choice=?,bird_id=\'blue\',last_community_id=NULL,notification_previews=0 WHERE id=?',now,historyUntil,`deleted_${randomUUID().replaceAll('-','')}`,deletedAccountName,deletedAccountAvatar,u.id);
+   run('INSERT INTO admin_archived_accounts VALUES (?,?,?)',u.id,archiveName,now);
    for(const f of all(`SELECT f.* FROM files f WHERE f.user_id=? AND NOT EXISTS(SELECT 1 FROM message_files r WHERE r.file_id=f.id) AND NOT EXISTS(SELECT 1 FROM private_message_files r WHERE r.file_id=f.id) AND NOT EXISTS(SELECT 1 FROM users r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM communities r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM subcommunities r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM groups r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM creation_requests r WHERE json_extract(r.payload,'$.avatar_id')=f.id)`,u.id)){run('INSERT OR IGNORE INTO account_file_cleanup VALUES (?)',f.disk_name);run('DELETE FROM files WHERE id=?',f.id);}
  }
+ function removeUnreferencedTombstone(userId){
+  // Existing conversations, attachments, and other retained records can still need the anonymized author.
+  const references=all(`SELECT s.name AS table_name,fk."from" AS column_name FROM sqlite_schema s
+    JOIN pragma_foreign_key_list(s.name) fk WHERE s.type='table' AND fk."table"='users'`);
+  const identifier=value=>'"'+value.replaceAll('"','""')+'"';
+  if(references.some(({table_name,column_name})=>one(
+    `SELECT 1 FROM ${identifier(table_name)} WHERE ${identifier(column_name)}=? LIMIT 1`,userId)))return;
+  run('DELETE FROM users WHERE id=? AND deleted_at IS NOT NULL',userId);
+ }
  function installAdminDeletion(isPlatformAdmin){
-  db.exec('CREATE TABLE IF NOT EXISTS admin_deletion_audit(admin_id TEXT NOT NULL,user_id TEXT NOT NULL,deleted_at INTEGER NOT NULL)');
-  function target(req){
+  transaction(()=>{
+   const needsBackfill=!one("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='admin_archived_accounts'");
+   db.exec(`
+    CREATE TABLE IF NOT EXISTS admin_archived_accounts(
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL, archived_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS admin_archived_accounts_date ON admin_archived_accounts(archived_at,user_id);
+    CREATE TABLE IF NOT EXISTS admin_deletion_audit(admin_id TEXT NOT NULL,user_id TEXT NOT NULL,deleted_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS admin_permanent_deletion_audit(admin_id TEXT NOT NULL,user_id TEXT NOT NULL,deleted_at INTEGER NOT NULL);
+   `);
+   if(needsBackfill)run('INSERT INTO admin_archived_accounts SELECT id,?,deleted_at FROM users WHERE deleted_at IS NOT NULL',deletedAccountName);
+  });
+  function requireAdmin(req){
    current(req);
    if(!isPlatformAdmin(req.user.id))fail(403,'Churp platform admin access is required.');
+  }
+  app.get('/api/admin/archived-users',(req,res)=>{
+   requireAdmin(req);
+   const search=typeof req.query.name==='string'?req.query.name.trim().slice(0,80):'';
+   const size=25;
+   const total=one('SELECT count(*) AS total FROM admin_archived_accounts WHERE instr(lower(name),lower(?))>0',search).total;
+   const requested=typeof req.query.page==='string'&&/^\\d{1,9}$/.test(req.query.page)?Number(req.query.page):1;
+   const page=Math.min(Math.max(1,requested),Math.max(1,Math.ceil(total/size)));
+   const rows=all(`SELECT user_id AS id,name,archived_at AS archivedAt FROM admin_archived_accounts
+     WHERE instr(lower(name),lower(?))>0 ORDER BY archived_at DESC,user_id LIMIT ? OFFSET ?`,search,size,(page-1)*size);
+   res.set('Cache-Control','private, no-store').json({rows,total,page,size});
+  });
+  app.delete('/api/admin/archived-users/:id',limited,(req,res)=>{
+   requireAdmin(req);
+   if(req.body.confirmation!=='DELETE FOREVER')fail(400,'Type DELETE FOREVER to confirm.');
+   transaction(()=>{
+    if(!run('DELETE FROM admin_archived_accounts WHERE user_id=?',req.params.id).changes)fail(404,'This archived account is no longer available.');
+    run('DELETE FROM admin_activity WHERE user_id=?',req.params.id);
+    run('DELETE FROM admin_first_actions WHERE user_id=?',req.params.id);
+    removeUnreferencedTombstone(req.params.id);
+    run('INSERT INTO admin_permanent_deletion_audit VALUES (?,?,?)',req.user.id,req.params.id,Date.now());
+   });
+   res.json({deleted:true});
+  });
+  function target(req){
+   requireAdmin(req);
    const user=one('SELECT * FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);
    if(!user)fail(404,'This account is no longer available.');
    if(isPlatformAdmin(user.id))fail(409,'Platform admins must delete their own account from Account settings.');
@@ -80,7 +128,7 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
    const transfers=req.body.transfers??{};
    if(!transfers||typeof transfers!=='object'||Array.isArray(transfers))fail(400,'Choose the new owner for each Tree.');
    transaction(()=>{
-    deleteAccount(user,transfers);
+    deleteAccount(user,transfers,{archiveName:user.name});
     run('INSERT INTO admin_deletion_audit VALUES (?,?,?)',req.user.id,user.id,Date.now());
    });
    endSessions(user.id);refresh();cleanup();res.json({deleted:true});

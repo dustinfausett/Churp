@@ -64,3 +64,25 @@ test('restarting while a first message awaits review never grants premature part
 test('public deletion instructions work without signing in and the crow is a system-only asset',async t=>{
  const f=await fixture(t),r=await f.req('/../delete-account',null);assert.equal(r.status,200);const text=new TextDecoder().decode(r.data);assert.ok(text.includes('Delete your Churp account'));assert.ok(text.includes('churptree@gmail.com'));assert.ok(text.includes('delete_account=1'));assert.ok(text.includes('What remains'));assert.equal(getAvatar(deletedAccountAvatar),undefined);assert.ok(readFileSync('public/brand/avatars/churp-unknown-crow.webp').length>1000);
 });
+
+test('admins archive accounts, release usernames, and permanently remove the archive entry',async t=>{
+ const f=await fixture(t),admin=await f.actor('archive_operator'),user=await f.actor('archive_fixture');
+ f.db.prepare('INSERT INTO report_reviewers VALUES (?)').run(admin.id);
+ assert.equal((await f.req('/admin/archived-users',user)).status,403);
+ assert.equal((await f.req(`/admin/archived-users/${user.id}`,admin,'DELETE',{confirmation:'DELETE FOREVER'})).status,404);
+ await f.ok(`/admin/users/${user.id}/deletion`,admin,'DELETE',{confirmation:'DELETE'});
+ assert.equal((await f.req('/me',user)).status,401);
+ assert.equal((await f.ok('/admin/users?username=archive_fixture',admin)).total,0);
+ const archived=await f.ok('/admin/archived-users?name=archive_fixture',admin);
+ assert.equal(archived.total,1);
+ assert.equal(archived.rows[0].id,user.id);
+ assert.equal('username' in archived.rows[0],false);
+ const replacement=await f.actor('archive_fixture');
+ assert.notEqual(replacement.id,user.id);
+ assert.equal((await f.req(`/admin/archived-users/${user.id}`,admin,'DELETE',{confirmation:'DELETE'})).status,400);
+ await f.ok(`/admin/archived-users/${user.id}`,admin,'DELETE',{confirmation:'DELETE FOREVER'});
+ assert.equal((await f.ok('/admin/archived-users?name=archive_fixture',admin)).total,0);
+ await f.restart();
+ assert.equal((await f.ok('/admin/archived-users?name=archive_fixture',admin)).total,0);
+ assert.equal((await f.ok('/admin/users?username=archive_fixture',admin)).rows[0].id,replacement.id);
+});
