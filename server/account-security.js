@@ -29,23 +29,24 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
     if(one('SELECT password FROM users WHERE id=?',req.user.id)?.password!==req.user.password)fail(409,'Account security changed. Sign in again.');
   }
   function recent(userId){return one('SELECT COUNT(*) AS n FROM account_tokens WHERE user_id=? AND created_at>?',userId,Date.now()-3600000).n;}
-  async function send(user,email,kind){
+  async function send(user,email,kind,{signedInVerification=false}={}){
     if(!enabled)fail(503,'Recovery email delivery is awaiting setup. You can still change your password while signed in.');
     if(recent(user.id)>=5)fail(429,'Please wait before requesting another email.');
     const value=token(),now=Date.now(),expires=now+(kind==='reset'?30*60000:24*3600000);
     run('DELETE FROM account_tokens WHERE expires_at<?',now-24*3600000);
     run('INSERT INTO account_tokens VALUES (?,?,?,?,?,?)',hash(value),user.id,kind,email,now,expires);
+    if(signedInVerification)run('INSERT INTO admin_recovery_verifications VALUES (?)',hash(value));
     const url=new URL('/',appUrl);url.searchParams.set(kind==='reset'?'reset_password':'verify_email',value);
-    try{await mailer({to:email,subject:kind==='reset'?'Reset your Churp password':'Verify your Churp recovery email',text:`${kind==='reset'?'Reset the password':'Verify the recovery email'} for your Churp account (${user.username}).\n\n${url.href}\n\nThis link expires in ${kind==='reset'?'30 minutes':'24 hours'} and can be used once. If you did not request it, ignore this email. Churp will never ask for your encryption recovery key.`});}
+    try{await mailer({to:email,subject:kind==='reset'?'Reset your Churp password':'Verify your Churp recovery email',text:`${kind==='reset'?'Reset the password':'Verify the recovery email'} for your Churp account (${user.username}).\n\n${url.href}\n\nThis link expires in ${kind==='reset'?'30 minutes':'24 hours'} and can be used once. ${signedInVerification?'Open this link in a browser where you are signed in to the same Churp account. ':''}If you did not request it, ignore this email. Churp will never ask for your encryption recovery key.`});}
     catch(e){run('DELETE FROM account_tokens WHERE token_hash=?',hash(value));throw Object.assign(new Error('The email could not be sent. Please try again later.'),{status:503});}
   }
-  async function stage(user,email){
+  async function stage(user,email,options){
     if(!enabled)fail(503,'Recovery email delivery is awaiting setup.');
     const normalized=normalizeEmail(email);
     if(one('SELECT 1 FROM users WHERE email=? AND id<>?',normalized,user.id))fail(409,'That email is already linked to another Churp account.');
     run('UPDATE users SET pending_email=? WHERE id=?',normalized,user.id);
     run("DELETE FROM account_tokens WHERE user_id=? AND kind='verify'",user.id);
-    await send(user,normalized,'verify');refreshUser(user.id);
+    await send(user,normalized,'verify',options);refreshUser(user.id);
   }
   app.post('/api/auth/forgot-password',limited,async(req,res)=>{
     if(!enabled)fail(503,'Recovery email delivery is awaiting setup. If you are signed in on another device, change your password in your profile.');
@@ -63,6 +64,10 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
   });
   app.post('/api/auth/verify-email',limited,(req,res)=>{
     const entry=record(req.body.token,'verify');
+    if(one('SELECT 1 FROM admin_recovery_verifications WHERE token_hash=?',entry.token_hash)&&
+       !one('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?',hash(req.cookies?.gatherly_session||''),entry.user_id,Date.now())){
+      fail(403,'Open this verification link in a browser where you are signed in to the same Churp account.');
+    }
     transaction(()=>{const user=one('SELECT * FROM users WHERE id=?',entry.user_id);if(!user || user.pending_email!==entry.email)fail(400,'This link is invalid or has expired. Request a new one.');if(one('SELECT 1 FROM users WHERE email=? AND id<>?',entry.email,user.id))fail(409,'That email is already linked to another Churp account.');run('UPDATE users SET email=?,email_verified_at=?,pending_email=NULL WHERE id=?',entry.email,Date.now(),user.id);run('DELETE FROM account_tokens WHERE user_id=?',user.id);});
     refreshUser(entry.user_id);res.json({ok:true});
   });
@@ -78,13 +83,25 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
     await currentPassword(req);transaction(()=>{run('UPDATE users SET email=NULL,email_verified_at=NULL,pending_email=NULL WHERE id=?',req.user.id);run('DELETE FROM account_tokens WHERE user_id=?',req.user.id);});refreshUser(req.user.id);res.json({user:publicUser(one('SELECT * FROM users WHERE id=?',req.user.id))});
   });
   function adminPasswordReset(isPlatformAdmin){
-    db.exec(`CREATE TABLE IF NOT EXISTS admin_password_reset_audit(
+    db.exec(`CREATE TABLE IF NOT EXISTS admin_recovery_verifications(
+      token_hash TEXT PRIMARY KEY REFERENCES account_tokens(token_hash) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS admin_password_reset_audit(
       admin_id TEXT NOT NULL, user_id TEXT NOT NULL, requested_at INTEGER NOT NULL
     )`);
-    app.post('/api/admin/users/:id/password-reset', (req,res,next)=>{
+    const platformOnly=(req,res,next)=>{
       if(!isPlatformAdmin(req.user.id))return res.status(403).json({error:'Churp platform admin access is required.'});
       next();
-    }, signedLimit, async(req,res)=>{
+    };
+    app.patch('/api/admin/users/:id/recovery-email',platformOnly,signedLimit,async(req,res)=>{
+      const user=one('SELECT * FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);
+      if(!user)fail(404,'This account is no longer available.');
+      if(isPlatformAdmin(user.id))fail(409,'Platform admins can set up their own recovery email in Account settings.');
+      if(user.email)fail(409,'This account already has a recovery email.');
+      await stage(user,req.body.email,{signedInVerification:true});
+      res.json({ok:true});
+    });
+    app.post('/api/admin/users/:id/password-reset', platformOnly, signedLimit, async(req,res)=>{
       const user=one('SELECT * FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);
       if(!user?.password || !user.email || !user.email_verified_at)fail(409,'This account needs a verified recovery email and a Churp password.');
       await send(user,user.email,'reset');

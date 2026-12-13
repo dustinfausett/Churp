@@ -34,6 +34,11 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
   transaction(()=>{
    const fresh=current(req);if(fresh.password!==u.password||fresh.google_id!==u.google_id)fail(409,'Account security changed. Confirm your account again.');
    if(!u.password){const p=one('SELECT * FROM account_deletion_proofs WHERE token_hash=? AND user_id=? AND session_hash=? AND verified_at IS NOT NULL',hash(req.body.deletion_token),u.id,sessionHash(req));if(!p||p.expires_at<=Date.now())fail(403,'Google confirmation expired. Confirm again.');}
+   deleteAccount(u,transfers);
+  });
+  endSessions(u.id);refresh();cleanup();res.clearCookie('gatherly_session',{path:'/'});res.json({deleted:true});
+ });
+ function deleteAccount(u,transfers){
    const trees=ownedTrees(u.id);for(const tree of trees)if((tree.members.length||transfers[tree.id])&&!tree.members.some(m=>m.id===transfers[tree.id]))fail(409,`Choose a current member to take ownership of ${tree.name}.`);
    const now=Date.now(),historyUntil=family.youth(u.id)?protectedHistoryUntil(u.birth_date):null,keepSelf=!!historyUntil&&family.parents(u.id).length>0;
    for(const tree of trees){if(tree.members.length){run('UPDATE communities SET owner_id=? WHERE id=?',transfers[tree.id],tree.id);run("UPDATE community_members SET role='owner' WHERE community_id=? AND user_id=?",tree.id,transfers[tree.id]);}else{run('UPDATE communities SET archived_at=? WHERE id=?',now,tree.id);run('DELETE FROM invitations WHERE community_id=?',tree.id);run('DELETE FROM nest_invitations WHERE group_id IN (SELECT id FROM groups WHERE community_id=?)',tree.id);}}
@@ -54,8 +59,32 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
    run('DELETE FROM account_tokens WHERE user_id=?',u.id);run('DELETE FROM google_auth_challenges WHERE user_id=?',u.id);run('DELETE FROM account_deletion_proofs WHERE user_id=?',u.id);run('DELETE FROM sessions WHERE user_id=?',u.id);run('DELETE FROM bird_unlocks WHERE user_id=?',u.id);
    run('UPDATE users SET deleted_at=?,deleted_protected_until=?,username=?,name=?,password=NULL,google_id=NULL,google_email=NULL,email=NULL,email_verified_at=NULL,pending_email=NULL,birth_date=NULL,avatar_id=NULL,avatar_style=\'portrait\',avatar_choice=?,bird_id=\'blue\',last_community_id=NULL,notification_previews=0 WHERE id=?',now,historyUntil,`deleted_${randomUUID().replaceAll('-','')}`,deletedAccountName,deletedAccountAvatar,u.id);
    for(const f of all(`SELECT f.* FROM files f WHERE f.user_id=? AND NOT EXISTS(SELECT 1 FROM message_files r WHERE r.file_id=f.id) AND NOT EXISTS(SELECT 1 FROM private_message_files r WHERE r.file_id=f.id) AND NOT EXISTS(SELECT 1 FROM users r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM communities r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM subcommunities r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM groups r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM creation_requests r WHERE json_extract(r.payload,'$.avatar_id')=f.id)`,u.id)){run('INSERT OR IGNORE INTO account_file_cleanup VALUES (?)',f.disk_name);run('DELETE FROM files WHERE id=?',f.id);}
+ }
+ function installAdminDeletion(isPlatformAdmin){
+  db.exec('CREATE TABLE IF NOT EXISTS admin_deletion_audit(admin_id TEXT NOT NULL,user_id TEXT NOT NULL,deleted_at INTEGER NOT NULL)');
+  function target(req){
+   current(req);
+   if(!isPlatformAdmin(req.user.id))fail(403,'Churp platform admin access is required.');
+   const user=one('SELECT * FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);
+   if(!user)fail(404,'This account is no longer available.');
+   if(isPlatformAdmin(user.id))fail(409,'Platform admins must delete their own account from Account settings.');
+   return user;
+  }
+  app.get('/api/admin/users/:id/deletion',(req,res)=>{
+   const user=target(req);
+   res.set('Cache-Control','private, no-store').json({owned_trees:ownedTrees(user.id)});
   });
-  endSessions(u.id);refresh();cleanup();res.clearCookie('gatherly_session',{path:'/'});res.json({deleted:true});
- });
- return {close:()=>clearInterval(timer)};
+  app.delete('/api/admin/users/:id/deletion',limited,(req,res)=>{
+   const user=target(req);
+   if(req.body.confirmation!=='DELETE')fail(400,'Type DELETE to confirm permanent account deletion.');
+   const transfers=req.body.transfers??{};
+   if(!transfers||typeof transfers!=='object'||Array.isArray(transfers))fail(400,'Choose the new owner for each Tree.');
+   transaction(()=>{
+    deleteAccount(user,transfers);
+    run('INSERT INTO admin_deletion_audit VALUES (?,?,?)',req.user.id,user.id,Date.now());
+   });
+   endSessions(user.id);refresh();cleanup();res.json({deleted:true});
+  });
+ }
+ return {close:()=>clearInterval(timer),installAdminDeletion};
 }
