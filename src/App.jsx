@@ -42,6 +42,21 @@ export default function App() {
   const [accountAction,setAccountAction]=useState(()=>initialParams.get('reset_password')?{kind:'reset',token:initialParams.get('reset_password')}:initialParams.get('verify_email')?{kind:'verify',token:initialParams.get('verify_email')}:null);
   const [user, setUser] = useState(null), [booting, setBooting] = useState(true), [config, setConfig] = useState({});
   const appearance = useAppearance(user?.id);
+  useEffect(()=>{
+    if(!user?.id||user.family?.needs_setup)return;
+    const recordActivity=()=>{
+      if(document.visibilityState==='visible')post('/activity').catch(()=>{});
+    };
+    recordActivity();
+    const timer=setInterval(recordActivity,15*60*1000);
+    document.addEventListener('visibilitychange',recordActivity);
+    window.addEventListener('churp-native-resume',recordActivity);
+    return ()=>{
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange',recordActivity);
+      window.removeEventListener('churp-native-resume',recordActivity);
+    };
+  },[user?.id,user?.family?.needs_setup]);
   const [communities, setCommunities] = useState([]), [community, setCommunity] = useState(null);
   const [view, setView] = useState({ cid: initialParams.get('community'), gid: initialParams.get('group') });
   const [version, setVersion] = useState(0), [modal, setModal] = useState(null), [toast, setToast] = useState(null), [error, setError] = useState('');
