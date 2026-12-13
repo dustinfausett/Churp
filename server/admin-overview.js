@@ -1,3 +1,4 @@
+import {installAdminUsers} from './admin-users.js';
 import {historyPeriods, periods, reportingDay, reportingWindow, retentionWindow, zone} from './admin-periods.js';
 
 const signup = 'SELECT COUNT(*) AS value FROM users WHERE created_at>=? AND created_at<?';
@@ -36,6 +37,7 @@ export function installAdminOverview({app,db,isPlatformAdmin}) {
     END;
   `);
   db.prepare('INSERT OR IGNORE INTO admin_metrics_config VALUES (1,?)').run(Date.now());
+  installAdminUsers({app,db,isPlatformAdmin});
   const since=db.prepare('SELECT started_at FROM admin_metrics_config WHERE id=1').get().started_at;
   const statements = new Map();
   const query=sql=>{

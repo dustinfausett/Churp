@@ -77,5 +77,20 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
   app.delete('/api/me/recovery-email',auth,signedLimit,async(req,res)=>{
     await currentPassword(req);transaction(()=>{run('UPDATE users SET email=NULL,email_verified_at=NULL,pending_email=NULL WHERE id=?',req.user.id);run('DELETE FROM account_tokens WHERE user_id=?',req.user.id);});refreshUser(req.user.id);res.json({user:publicUser(one('SELECT * FROM users WHERE id=?',req.user.id))});
   });
-  return {enabled,stage};
+  function adminPasswordReset(isPlatformAdmin){
+    db.exec(`CREATE TABLE IF NOT EXISTS admin_password_reset_audit(
+      admin_id TEXT NOT NULL, user_id TEXT NOT NULL, requested_at INTEGER NOT NULL
+    )`);
+    app.post('/api/admin/users/:id/password-reset', (req,res,next)=>{
+      if(!isPlatformAdmin(req.user.id))return res.status(403).json({error:'Churp platform admin access is required.'});
+      next();
+    }, signedLimit, async(req,res)=>{
+      const user=one('SELECT * FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);
+      if(!user?.password || !user.email || !user.email_verified_at)fail(409,'This account needs a verified recovery email and a Churp password.');
+      await send(user,user.email,'reset');
+      run('INSERT INTO admin_password_reset_audit VALUES (?,?,?)',req.user.id,user.id,Date.now());
+      res.json({ok:true});
+    });
+  }
+  return {enabled,stage,adminPasswordReset};
 }
