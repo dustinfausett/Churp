@@ -326,6 +326,23 @@ export function createApp(options = {}) {
   });
 
   app.get('/api/me', (req,res)=>res.json({user:publicUser(req.user)}));
+  accountDeletion.installAdminDeletion(reports.isPlatform);
+  app.patch('/api/admin/users/:id/profile',(req,res)=>{
+    if(!reports.isPlatform(req.user.id))fail(403,'Churp platform admin access is required.');
+    const user=one('SELECT id FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);
+    if(!user)fail(404,'This account is no longer available.');
+    if(reports.isPlatform(user.id))fail(409,'Platform admins can edit their own profile from Account settings.');
+    const {field,value}=req.body;
+    if(field==='name'){
+      if(typeof value!=='string'||!value.trim()||value.trim().length>80)fail(400,'Enter a display name of 1 to 80 characters.');
+      run('UPDATE users SET name=? WHERE id=?',value.trim(),user.id);
+    }else if(field==='username'){
+      let username;try{username=normalizeUsername(value);}catch(e){fail(400,e.message);}
+      if(one('SELECT 1 FROM users WHERE username=? AND id<>?',username,user.id))fail(409,'That username is already taken. Choose another.');
+      run('UPDATE users SET username=? WHERE id=?',username,user.id);
+    }else fail(400,'Choose an editable profile field.');
+    refreshUser(user.id);res.json({ok:true});
+  });
   const usernameChecks=rateLimit({windowMs:60000,limit:options.testing?1000:60,keyGenerator:req=>req.user.id,message:{error:'Please wait a moment before checking more usernames.'}});
   const usernameChanges=rateLimit({windowMs:15*60000,limit:options.testing?1000:20,keyGenerator:req=>req.user.id,message:{error:'Please wait before changing your username again.'}});
   app.get('/api/me/username',usernameChecks,(req,res)=>{
