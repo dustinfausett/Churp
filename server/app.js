@@ -216,7 +216,7 @@ export function createApp(options = {}) {
     // The dummy hash avoids a fast path for unknown usernames.
     const valid = await passwordMatches(password, user?.password || '00000000000000000000000000000000:' + '00'.repeat(64));
     if(user?.password&&valid)return res.json({user:session(res,user)});
-    const temporaryPasswordToken=req.body.temporaryPasswordFlow===true&&accountSecurity.claimTemporaryPassword(user,password);
+    const temporaryPasswordToken=req.body.temporaryPasswordFlow===true&&await accountSecurity.claimTemporaryPassword(user,password);
     if(temporaryPasswordToken)return res.set('Cache-Control','no-store').json({temporaryPasswordToken});
     fail(401,'Your username or password is incorrect.');
   });

@@ -24,7 +24,7 @@ test('user directory requires platform access and counts combined filters before
     INSERT INTO users SELECT 'user-'||i,'Demo User '||i,'demo'||i,NULL,'2025-02-01',NULL,NULL,NULL,NULL,'google-'||i,NULL FROM n;
   `);
   let handle;
-  installAdminUsers({app:{get(path,fn){assert.equal(path,'/api/admin/users');handle=fn;}},db,isPlatformAdmin:id=>id==='admin'});
+  installAdminUsers({app:{get(path,fn){if(path==='/api/admin/users')handle=fn;},patch(){}},db,isPlatformAdmin:id=>id==='admin'});
   function request(query,id='admin'){
     const output={status:200};
     handle({query,user:{id}},{status(code){output.status=code;return this;},set(){},json(body){output.body=body;}});

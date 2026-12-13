@@ -172,6 +172,19 @@ function Overview(){
 
 export default function AdminDashboard(){
  const users=/^\/admin\/users\/?$/.test(location.pathname);
+ const [access,setAccess]=useState({loading:true});
+ useEffect(()=>{
+   let active=true;
+   api('/admin/access').then(()=>{if(active)setAccess({allowed:true});})
+     .catch(error=>{if(active)setAccess({error});});
+   return()=>{active=false;};
+ },[]);
+ if(!access.allowed)return <main className="admin-main">
+   {access.loading?<p role="status">Checking admin access…</p>:<>
+     <h1>Churp Admin</h1><p role="alert">{access.error.message}</p>
+     <a href="/">{access.error.status===401?'Sign in to Churp':'Back to Churp'}</a>
+   </>}
+ </main>;
  return <div className="admin-shell">
    <aside className="admin-sidebar">
      <a className="admin-brand" href="/admin" aria-label="Churp Admin"><img src="/brand/churp-logo.webp" alt="" width="110" height="50"/><strong>Admin</strong></a>

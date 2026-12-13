@@ -22,6 +22,10 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
     expires_at INTEGER NOT NULL,
     phase TEXT NOT NULL CHECK(phase IN ('login','change'))
   )`);
+  if(!one("SELECT 1 FROM pragma_table_info('temporary_passwords') WHERE name='original_secret'")){
+    db.exec('ALTER TABLE temporary_passwords ADD COLUMN original_secret TEXT');
+    run("UPDATE temporary_passwords SET original_secret=secret_hash WHERE phase='login'");
+  }
   const limited=rateLimit({windowMs:15*60000,limit:testing?1000:8,standardHeaders:'draft-8',legacyHeaders:false,message:{error:'Please wait before trying account recovery again.'}});
   const signedLimit=rateLimit({windowMs:15*60000,limit:testing?1000:15,keyGenerator:req=>req.user.id,message:{error:'Please wait before changing account security again.'}});
   const validatePassword=value=>{if(typeof value!=='string' || value.length<8 || value.length>128)fail(400,'Use a password between 8 and 128 characters.');return value;};
@@ -94,24 +98,33 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
   app.delete('/api/me/recovery-email',auth,signedLimit,async(req,res)=>{
     await currentPassword(req);transaction(()=>{run('UPDATE users SET email=NULL,email_verified_at=NULL,pending_email=NULL WHERE id=?',req.user.id);run('DELETE FROM account_tokens WHERE user_id=?',req.user.id);});refreshUser(req.user.id);res.json({user:publicUser(one('SELECT * FROM users WHERE id=?',req.user.id))});
   });
-  function claimTemporaryPassword(user,password){
-    if(!user||user.deleted_at||!/^Churp-[A-Za-z0-9_-]{24}$/.test(password))return null;
+  function temporaryMatches(password,secret){
+    if(!secret)return false;
+    return secret.includes(':')?passwordMatches(password,secret):hash(password)===secret;
+  }
+  async function claimTemporaryPassword(user,password){
+    if(!user||user.deleted_at)return null;
+    const candidate=one("SELECT secret_hash FROM temporary_passwords WHERE user_id=? AND phase='login' AND expires_at>?",user.id,Date.now());
+    if(!candidate||!await temporaryMatches(password,candidate.secret_hash))return null;
     const changeToken=token(),now=Date.now();
     const claimed=run(`UPDATE temporary_passwords SET secret_hash=?,expires_at=?,phase='change'
       WHERE user_id=? AND secret_hash=? AND phase='login' AND expires_at>?
         AND EXISTS(SELECT 1 FROM users WHERE id=? AND deleted_at IS NULL)`,
-      hash(changeToken),now+changeLifetime,user.id,hash(password),now,user.id);
+      hash(changeToken),now+changeLifetime,user.id,candidate.secret_hash,now,user.id);
     return claimed.changes?changeToken:null;
   }
   app.post('/api/auth/temporary-password',limited,async(req,res)=>{
     const value=req.body.token;
     if(typeof value!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(value))fail(400,'This password change has expired. Ask for a new temporary password.');
     const digest=hash(value);
-    const find=()=>one(`SELECT u.id FROM temporary_passwords t JOIN users u ON u.id=t.user_id
+    const find=()=>one(`SELECT u.id,t.original_secret FROM temporary_passwords t JOIN users u ON u.id=t.user_id
       WHERE t.secret_hash=? AND t.phase='change' AND t.expires_at>? AND u.deleted_at IS NULL`,digest,Date.now());
-    if(!find())fail(400,'This password change has expired. Ask for a new temporary password.');
+    const initial=find();
+    if(!initial)fail(400,'This password change has expired. Ask for a new temporary password.');
     const password=validatePassword(req.body.password);
-    if(/^Churp-[A-Za-z0-9_-]{24}$/.test(password))fail(400,'Choose a password different from the temporary password.');
+    if(await temporaryMatches(password,initial.original_secret)||(!initial.original_secret&&/^Churp-[A-Za-z0-9_-]{24}$/.test(password))){
+      fail(400,'Choose a password different from the temporary password.');
+    }
     const next=await passwordHash(password);
     const user=transaction(()=>{
       const account=find();
@@ -141,14 +154,20 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
       const result=await stage(user,req.body.email,{keepPendingOnDeliveryFailure:true});
       res.json({ok:true,...result});
     });
-    app.post('/api/admin/users/:id/temporary-password',platformOnly,signedLimit,(req,res)=>{
+    app.post('/api/admin/users/:id/temporary-password',platformOnly,signedLimit,async(req,res)=>{
       const user=one('SELECT id,password FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);
-      if(!user?.password)fail(409,'This account does not use a Churp password.');
-      if(isPlatformAdmin(user.id))fail(409,'Platform admins must use their own password recovery.');
-      const temporaryPassword='Churp-'+token().slice(0,24),expiresAt=Date.now()+tempLifetime;
+      if(!user)fail(404,'This account is no longer available.');
+      const temporaryPassword=req.body.password===undefined?'Churp-'+token().slice(0,24):validatePassword(req.body.password);
+      if(user.password&&await passwordMatches(temporaryPassword,user.password))fail(400,'Choose a temporary password different from the current password.');
+      const secret=await passwordHash(temporaryPassword),expiresAt=Date.now()+tempLifetime;
       transaction(()=>{
-        run(`INSERT INTO temporary_passwords VALUES (?,?,?,'login') ON CONFLICT(user_id) DO UPDATE SET
-          secret_hash=excluded.secret_hash,expires_at=excluded.expires_at,phase=excluded.phase`,user.id,hash(temporaryPassword),expiresAt);
+        if(!isPlatformAdmin(req.user.id))fail(403,'Churp platform admin access is required.');
+        const fresh=one('SELECT password FROM users WHERE id=? AND deleted_at IS NULL',user.id);
+        if(!fresh||fresh.password!==user.password)fail(409,'The account changed. Try again.');
+        run(`INSERT INTO temporary_passwords(user_id,secret_hash,expires_at,phase,original_secret)
+          VALUES (?,?,?,'login',?) ON CONFLICT(user_id) DO UPDATE SET
+          secret_hash=excluded.secret_hash,expires_at=excluded.expires_at,phase=excluded.phase,original_secret=excluded.original_secret`,
+          user.id,secret,expiresAt,secret);
         run('INSERT INTO admin_password_reset_audit VALUES (?,?,?)',req.user.id,user.id,Date.now());
       });
       res.set('Cache-Control','no-store').json({temporaryPassword,expiresAt});

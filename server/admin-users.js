@@ -36,6 +36,27 @@ function filters(query) {
 }
 
 export function installAdminUsers({app, db, isPlatformAdmin}) {
+  app.get('/api/admin/access',(req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    if(!isPlatformAdmin(req.user.id))return res.status(403).json({error:'Churp platform admin access is required.'});
+    res.json({ok:true});
+  });
+  app.patch('/api/admin/users/:id/admin-rights',(req,res)=>{
+    if(!isPlatformAdmin(req.user.id))return res.status(403).json({error:'Churp platform admin access is required.'});
+    if(typeof req.body.enabled!=='boolean')return res.status(400).json({error:'Choose whether to grant admin rights.'});
+    const target=db.prepare('SELECT id FROM users WHERE id=? AND deleted_at IS NULL').get(req.params.id);
+    if(!target)return res.status(404).json({error:'This account is no longer available.'});
+    if(req.body.enabled){
+      db.prepare('INSERT OR IGNORE INTO report_reviewers(user_id) VALUES (?)').run(target.id);
+    }else if(isPlatformAdmin(target.id)){
+      const removed=db.prepare(`DELETE FROM report_reviewers WHERE user_id=? AND EXISTS(
+        SELECT 1 FROM report_reviewers r JOIN users u ON u.id=r.user_id
+        WHERE r.user_id<>? AND u.deleted_at IS NULL
+      )`).run(target.id,target.id);
+      if(!removed.changes)return res.status(409).json({error:'Churp needs at least one active platform admin.'});
+    }
+    res.set('Cache-Control','private, no-store').json({enabled:req.body.enabled});
+  });
   app.get('/api/admin/users', (req, res) => {
     if (!isPlatformAdmin(req.user.id)) return res.status(403).json({error:'Churp platform admin access is required.'});
     res.set('Cache-Control','private, no-store');
