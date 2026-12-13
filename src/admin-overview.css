@@ -142,3 +142,8 @@
 
 .admin-user-help .admin-temporary-password { display:block; margin:8px 0 0; }
 .admin-temporary-password input { width:min(100%,300px); padding:5px; }
+
+.admin-users-table input.admin-rights-checkbox { width:16px; min-width:0; height:16px; accent-color:#4b673b; }
+.admin-rights-error { max-width:190px; white-space:normal; }
+.admin-user-help .admin-temporary-password { margin-top:8px; }
+.admin-temporary-password button { margin:4px 0; }

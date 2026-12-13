@@ -5,7 +5,7 @@ import { mkdtempSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server/app.js';
-import { hash } from '../server/security.js';
+import { hash, passwordMatches } from '../server/security.js';
 
 async function fixture(t,email=true){
  const dir=mkdtempSync(join(tmpdir(),'churp-account-security-')),mail=[];
@@ -95,7 +95,7 @@ test('temporary passwords grant only a one-time password change before sign-in',
  const issued=(await f.ok(path,admin.cookie,'POST',{})).data;
  assert.ok(issued.expiresAt>Date.now());
  const stored=f.runtime.db.prepare('SELECT * FROM temporary_passwords WHERE user_id=?').get(id);
- assert.equal(stored.secret_hash,hash(issued.temporaryPassword));
+ assert.equal(await passwordMatches(issued.temporaryPassword,stored.secret_hash),true);
  const login={username:'temporary_member',password:issued.temporaryPassword,temporaryPasswordFlow:true};
  assert.equal((await f.req('/auth/login',null,'POST',{...login,temporaryPasswordFlow:false})).status,401);
  const claimed=await f.ok('/auth/login',null,'POST',login);
@@ -111,4 +111,36 @@ test('temporary passwords grant only a one-time password change before sign-in',
  assert.equal((await f.req('/auth/temporary-password',null,'POST',{token,password})).status,400);
  assert.equal((await f.req('/auth/login',null,'POST',{username:login.username,password:'Initial account password!'})).status,401);
  assert.equal((await f.ok('/auth/login',null,'POST',{username:login.username,password})).data.user.id,id);
+});
+
+test('a custom temporary password replaces the previous credential and cannot be reused as the permanent password',async t=>{
+ const f=await fixture(t,false),admin=await f.register('custom_temp_admin'),member=await f.register('custom_temp_member');
+ f.runtime.db.prepare('INSERT INTO report_reviewers VALUES (?)').run(admin.data.user.id);
+ const id=member.data.user.id,path=`/admin/users/${id}/temporary-password`;
+ // A Google-only user can use this recovery path to set their first Churp password.
+ f.runtime.db.prepare('UPDATE users SET password=NULL,google_id=? WHERE id=?').run('google-fixture',id);
+ const first=(await f.ok(path,admin.cookie,'POST',{})).data.temporaryPassword;
+ const password='Support-selected password 42!';
+ assert.equal((await f.ok(path,admin.cookie,'POST',{password})).data.temporaryPassword,password);
+ const login={username:'custom_temp_member',temporaryPasswordFlow:true};
+ assert.equal((await f.req('/auth/login',null,'POST',{...login,password:first})).status,401);
+ const {temporaryPasswordToken:token}=(await f.ok('/auth/login',null,'POST',{...login,password})).data;
+ assert.equal((await f.req('/auth/temporary-password',null,'POST',{token,password})).status,400);
+ assert.equal((await f.ok('/auth/temporary-password',null,'POST',{token,password:'Different permanent password!'})).data.user.id,id);
+});
+
+test('admin rights control access and the last active admin cannot be removed',async t=>{
+ const f=await fixture(t,false),admin=await f.register('rights_admin'),member=await f.register('rights_member');
+ const adminId=admin.data.user.id,memberId=member.data.user.id;
+ f.runtime.db.prepare('INSERT INTO report_reviewers VALUES (?)').run(adminId);
+ const path=id=>`/admin/users/${id}/admin-rights`;
+ assert.equal((await f.req('/admin/access',member.cookie)).status,403);
+ assert.equal((await f.req(path(memberId),member.cookie,'PATCH',{enabled:true})).status,403);
+ assert.equal((await f.req(path(adminId),admin.cookie,'PATCH',{enabled:false})).status,409);
+ await f.ok(path(memberId),admin.cookie,'PATCH',{enabled:true});
+ await f.ok('/admin/access',member.cookie);
+ await f.ok('/admin/users',member.cookie);
+ await f.ok(path(memberId),admin.cookie,'PATCH',{enabled:false});
+ assert.equal((await f.req('/admin/access',member.cookie)).status,403);
+ assert.equal((await f.req('/admin/users',member.cookie)).status,403);
 });

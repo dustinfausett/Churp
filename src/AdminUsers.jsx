@@ -5,10 +5,10 @@ import {api,patch,post} from './api';
 const columns=[
   ['name','Display name'],['username','Username'],['status','Account status',['Active','Deleted']],
   ['signup','Signed up','date'],['lastActive','Last active','activity'],['treesJoined','Trees joined','count'],
-  ['email','Recovery email'],['treesOwned','Trees owned','count'],['recovery','Recovery email status',['Verified','Unverified','None']],
+  ['email','Recovery email'],['access','Admin rights',['Platform admin','Standard user']],['treesOwned','Trees owned','count'],['recovery','Recovery email status',['Verified','Unverified','None']],
   ['signIn','Sign-in methods',['Password','Google','Password and Google','None']],
   ['ageGroup','Age group',['Adult','Minor','Unknown']],['parentLink','Parent link',['Linked','Pending','Unlinked']],
-  ['access','Platform access',['Platform admin','Standard user']],['id','User ID'],
+  ['id','User ID'],
 ];
 const count=new Intl.NumberFormat('en-US');
 const format=value=>typeof value==='number'?count.format(value):value??'—';
@@ -144,10 +144,13 @@ function DeleteAccount({user,onClose,onDeleted}){
 function PasswordHelp({user,onClose}){
   const password=user.signIn.startsWith('Password');
   const [sending,setSending]=useState(false),[notice,setNotice]=useState(null);
-  const [temporary,setTemporary]=useState(null),[issuing,setIssuing]=useState(false);
+  const [temporary,setTemporary]=useState(null),[issuing,setIssuing]=useState(false),[draft,setDraft]=useState('');
   async function createTemporary(){
     setIssuing(true);setNotice(null);
-    try{setTemporary(await post(`/admin/users/${encodeURIComponent(user.id)}/temporary-password`));}
+    try{
+      const result=await post(`/admin/users/${encodeURIComponent(user.id)}/temporary-password`,draft?{password:draft}:{});
+      setTemporary(result);setDraft(result.temporaryPassword);
+    }
     catch(error){setNotice({text:error.message,error:true});}
     finally{setIssuing(false);}
   }
@@ -165,19 +168,39 @@ function PasswordHelp({user,onClose}){
   return <section className="admin-panel admin-user-help" aria-labelledby="password-help">
     <div><h2 id="password-help">Password help for {user.name}</h2><button type="button" onClick={onClose}>Close</button></div>
     {user.status==='Deleted'?<p>This account has been deleted.</p>:
-      !password?<p>{user.signIn==='Google'?'This user signs in with Google. Direct them to Google Account Recovery.':'This account has no password sign-in method.'}</p>:
+      !password?<p>A temporary password lets this user set a Churp password using their username.</p>:
       user.recovery==='Verified'?<p>Ask the user to open Churp, choose <strong>Forgot password?</strong> on the sign-in screen, and enter <strong>{user.username}</strong>. Churp emails a one-use link to their verified recovery address.</p>:
       <p>Email reset requires a verified recovery address. You can create a temporary password to help a locked-out user sign in.</p>}
     {user.status==='Active'&&password&&user.recovery==='Verified'&&
       <button type="button" disabled={sending} onClick={sendReset}>{sending?'Sending…':'Send password reset email'}</button>}
-    {user.status==='Active'&&password&&user.access!=='Platform admin'&&
-      <button type="button" disabled={issuing} onClick={createTemporary}>{issuing?'Creating…':temporary?'Create a new temporary password':'Create temporary password'}</button>}
-    {temporary&&<div className="admin-temporary-password">
-      <label>Temporary password <input readOnly value={temporary.temporaryPassword} onFocus={e=>e.currentTarget.select()}/></label>
-      <p>Share this password privately. It expires in one hour and can be used once to reach the password-change screen.</p>
-    </div>}
+    {user.status==='Active'&&<form className="admin-temporary-password" onSubmit={e=>{e.preventDefault();void createTemporary();}}>
+      <label>Temporary password <input value={draft} onChange={e=>setDraft(e.target.value)} minLength={8} maxLength={128}
+        placeholder="Leave blank to generate" autoComplete="off" spellCheck={false} aria-describedby="temporary-password-help"/></label>
+      <button type="submit" disabled={issuing}>{issuing?'Saving…':temporary?'Replace temporary password':'Create temporary password'}</button>
+      <p id="temporary-password-help">{temporary?.temporaryPassword===draft
+        ?'Temporary password saved. Share it privately. It expires in one hour and works once.'
+        :'Enter your own password, or leave the field blank to generate one.'}</p>
+    </form>}
     {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
   </section>;
+}
+
+function AdminRightsCell({user,onSave}){
+  const [saving,setSaving]=useState(false),[error,setError]=useState(null);
+  const checked=user.access==='Platform admin';
+  async function change(enabled){
+    setSaving(true);setError(null);
+    try{
+      await patch(`/admin/users/${encodeURIComponent(user.id)}/admin-rights`,{enabled});
+      onSave(enabled?'Admin rights granted.':'Admin rights removed.',user.id,{access:enabled?'Platform admin':'Standard user'});
+    }catch(err){setError(err.message);}
+    finally{setSaving(false);}
+  }
+  return <>
+    <input className="admin-rights-checkbox" type="checkbox" aria-label={`Admin rights for ${user.name}`}
+      checked={checked} disabled={saving} onChange={event=>void change(event.target.checked)}/>
+    {error&&<p className="admin-rights-error" role="alert">{error}</p>}
+  </>;
 }
 
 function ActiveUsers({onArchive}){
@@ -202,7 +225,7 @@ function ActiveUsers({onArchive}){
     },200);
     return()=>{current=false;clearTimeout(timer);};
   },[search,refresh]);
-  const visible=columns.filter(([key],i)=>i<7||optional.includes(key));
+  const visible=columns.filter(([key],i)=>i<8||optional.includes(key));
   const change=(key,value)=>{setPage(1);setFields(previous=>({...previous,[key]:value}));};
   const sort=key=>{setPage(1);setOrder(previous=>({sort:key,direction:previous.sort===key&&previous.direction==='asc'?'desc':'asc'}));};
   const pages=result?Math.max(1,Math.ceil(result.total/result.size)):1;
@@ -215,7 +238,7 @@ function ActiveUsers({onArchive}){
       <div className="admin-users-tools">
         <strong role="status">{loading?'Updating users…':error?'User total unavailable':result?`${count.format(result.total)} matching ${result.total===1?'user':'users'}`:''}</strong>
         <button type="button" onClick={()=>{setFields({});setPage(1);}}>Clear searches</button>
-        <details><summary>Columns</summary><div>{columns.slice(7).map(([key,name])=><label key={key}>
+        <details><summary>Columns</summary><div>{columns.slice(8).map(([key,name])=><label key={key}>
           <input type="checkbox" checked={optional.includes(key)} onChange={e=>{
             const checked=e.target.checked;
             setOptional(current=>checked?[...current,key]:current.filter(item=>item!==key));
@@ -232,7 +255,7 @@ function ActiveUsers({onArchive}){
           </th>)}<th scope="col">Options</th></tr>
           <tr>{visible.map(([key,name,type])=><td key={key}><ColumnSearch name={name} type={type} value={fields[key]||''} onChange={value=>change(key,value)}/></td>)}<td/></tr></thead>
           <tbody>{!error&&result?.rows.map(user=><tr key={user.id}>
-            {visible.map(([key])=><td key={key}>{user.status==='Active'&&user.access!=='Platform admin'&&
+            {visible.map(([key])=><td key={key}>{key==='access'?<AdminRightsCell user={user} onSave={saved}/>:user.status==='Active'&&user.access!=='Platform admin'&&
               (key==='name'||key==='username'||(key==='email'&&(!user.email||user.emailPending)))
               ?<EditableCell user={user} field={key} onSave={saved}/>:format(user[key])}</td>)}
             <td>{user.status==='Active'&&<UserOptions user={user} open={menu===user.id}
