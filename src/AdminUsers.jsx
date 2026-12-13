@@ -27,28 +27,34 @@ function EditableCell({user,field,onSave}){
   const saving=useRef(false),trigger=useRef(null),errorId=useId();
   const email=field==='email';
   const label=columns.find(([key])=>key===field)[1];
-  async function save(input){
+  async function save(input,retryPending=false){
     if(saving.current)return;
     const next=input.value.trim(), original=user[field]??'';
-    if(next===original){setEditing(false);return;}
+    if(next===original&&!(email&&user.emailPending&&retryPending)){setEditing(false);return;}
     if(!input.validity.valid){setError(email?'Enter a valid email address.':'Enter a value.');return;}
     saving.current=true;setBusy(true);setError(null);
     const url=`/admin/users/${encodeURIComponent(user.id)}`;
     try {
-      await patch(`${url}/${email?'recovery-email':'profile'}`,email?{email:next}:{field,value:next});
-      setEditing(false);onSave(email?'Verification email sent. The user must open it from a browser signed in to their Churp account.':'Profile updated.');
+      const result=await patch(`${url}/${email?'recovery-email':'profile'}`,email?{email:next}:{field,value:next});
+      setEditing(false);
+      const message=email
+        ? result.verificationSent?'Recovery email saved. Verification email sent.':'Recovery email saved. Verification email could not be sent. Press Enter on the address to retry.'
+        : 'Profile updated.';
+      onSave(message,user.id,email?{email:result.email,emailPending:true,recovery:'Unverified'}:undefined);
     } catch(error){setError(error.message);}
     finally{saving.current=false;setBusy(false);}
   }
   return <div className="admin-editable-cell">
     <button ref={trigger} type="button" className="admin-edit-cell-trigger" aria-label={`Edit ${label} for ${user.name}`}
-      hidden={editing} onClick={()=>{setValue(user[field]??'');setError(null);setEditing(true);}}>{format(user[field])}</button>
+      hidden={editing} onClick={()=>{setValue(user[field]??'');setError(null);setEditing(true);}}>
+      {format(user[field])}{email&&user.emailPending&&<small> · Pending verification</small>}
+    </button>
     {editing&&<div className="admin-cell-edit">
       <input autoFocus type={email?'email':'text'} required maxLength={email?254:80} aria-label={label}
         aria-invalid={!!error} aria-describedby={error?errorId:undefined} readOnly={busy} value={value}
         onChange={e=>{setValue(e.target.value);setError(null);}} onBlur={e=>void save(e.currentTarget)}
         onKeyDown={e=>{
-          if(e.key==='Enter'){e.preventDefault();void save(e.currentTarget);}
+          if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();void save(e.currentTarget,true);}
           if(e.key==='Escape'&&!saving.current){
             e.preventDefault();setEditing(false);setError(null);
             requestAnimationFrame(()=>trigger.current?.focus());
@@ -167,7 +173,11 @@ function ActiveUsers({onArchive}){
   const [result,setResult]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(true);
   const [help,setHelp]=useState(null),[deletion,setDeletion]=useState(null),[menu,setMenu]=useState(null);
   const [refresh,setRefresh]=useState(0),[notice,setNotice]=useState(null);
-  function saved(message){setNotice(message);setRefresh(current=>current+1);}
+  function saved(message,id,changes){
+    setNotice(message);
+    if(changes)setResult(previous=>previous&&({...previous,rows:previous.rows.map(row=>row.id===id?{...row,...changes}:row)}));
+    setRefresh(current=>current+1);
+  }
   const search=new URLSearchParams({...order,page,size,...Object.fromEntries(Object.entries(fields).filter(([,value])=>value.trim()))}).toString();
   useEffect(()=>{
     let current=true;
@@ -210,7 +220,7 @@ function ActiveUsers({onArchive}){
           <tr>{visible.map(([key,name,type])=><td key={key}><ColumnSearch name={name} type={type} value={fields[key]||''} onChange={value=>change(key,value)}/></td>)}<td/></tr></thead>
           <tbody>{!error&&result?.rows.map(user=><tr key={user.id}>
             {visible.map(([key])=><td key={key}>{user.status==='Active'&&user.access!=='Platform admin'&&
-              (key==='name'||key==='username'||(key==='email'&&!user.email))
+              (key==='name'||key==='username'||(key==='email'&&(!user.email||user.emailPending)))
               ?<EditableCell user={user} field={key} onSave={saved}/>:format(user[key])}</td>)}
             <td>{user.status==='Active'&&<UserOptions user={user} open={menu===user.id}
               onToggle={()=>setMenu(menu===user.id?null:user.id)} onClose={()=>setMenu(null)}

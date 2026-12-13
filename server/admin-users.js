@@ -56,7 +56,8 @@ export function installAdminUsers({app, db, isPlatformAdmin}) {
         (SELECT count(*) FROM community_members m JOIN communities c ON c.id=m.community_id
           WHERE m.user_id=u.id AND c.archived_at IS NULL) AS treesJoined,
         (SELECT count(*) FROM communities c WHERE c.owner_id=u.id AND c.archived_at IS NULL) AS treesOwned,
-        u.email AS email,
+        COALESCE(u.email,u.pending_email) AS email,
+        (u.email IS NULL AND u.pending_email IS NOT NULL) AS emailPending,
         CASE WHEN u.email_verified_at IS NOT NULL AND u.email IS NOT NULL THEN 'Verified'
           WHEN u.email IS NOT NULL OR u.pending_email IS NOT NULL THEN 'Unverified' ELSE 'None' END AS recovery,
         CASE WHEN u.password IS NOT NULL AND u.google_id IS NOT NULL THEN 'Password and Google'
