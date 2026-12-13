@@ -40,13 +40,23 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
     try{await mailer({to:email,subject:kind==='reset'?'Reset your Churp password':'Verify your Churp recovery email',text:`${kind==='reset'?'Reset the password':'Verify the recovery email'} for your Churp account (${user.username}).\n\n${url.href}\n\nThis link expires in ${kind==='reset'?'30 minutes':'24 hours'} and can be used once. ${signedInVerification?'Open this link in a browser where you are signed in to the same Churp account. ':''}If you did not request it, ignore this email. Churp will never ask for your encryption recovery key.`});}
     catch(e){run('DELETE FROM account_tokens WHERE token_hash=?',hash(value));throw Object.assign(new Error('The email could not be sent. Please try again later.'),{status:503});}
   }
-  async function stage(user,email,options){
-    if(!enabled)fail(503,'Recovery email delivery is awaiting setup.');
+  async function stage(user,email,{signedInVerification=false,keepPendingOnDeliveryFailure=false}={}){
+    if(!enabled&&!keepPendingOnDeliveryFailure)fail(503,'Recovery email delivery is awaiting setup.');
     const normalized=normalizeEmail(email);
     if(one('SELECT 1 FROM users WHERE email=? AND id<>?',normalized,user.id))fail(409,'That email is already linked to another Churp account.');
     run('UPDATE users SET pending_email=? WHERE id=?',normalized,user.id);
     run("DELETE FROM account_tokens WHERE user_id=? AND kind='verify'",user.id);
-    await send(user,normalized,'verify',options);refreshUser(user.id);
+    let verificationSent=false;
+    if(enabled){
+      try {
+        await send(user,normalized,'verify',{signedInVerification});
+        verificationSent=true;
+      } catch(error) {
+        if(!keepPendingOnDeliveryFailure||![429,503].includes(error.status))throw error;
+      }
+    }
+    refreshUser(user.id);
+    return {email:normalized,verificationSent};
   }
   app.post('/api/auth/forgot-password',limited,async(req,res)=>{
     if(!enabled)fail(503,'Recovery email delivery is awaiting setup. If you are signed in on another device, change your password in your profile.');
@@ -98,8 +108,8 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
       if(!user)fail(404,'This account is no longer available.');
       if(isPlatformAdmin(user.id))fail(409,'Platform admins can set up their own recovery email in Account settings.');
       if(user.email)fail(409,'This account already has a recovery email.');
-      await stage(user,req.body.email,{signedInVerification:true});
-      res.json({ok:true});
+      const result=await stage(user,req.body.email,{signedInVerification:true,keepPendingOnDeliveryFailure:true});
+      res.json({ok:true,...result});
     });
     app.post('/api/admin/users/:id/password-reset', platformOnly, signedLimit, async(req,res)=>{
       const user=one('SELECT * FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);

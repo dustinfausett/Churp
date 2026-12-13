@@ -59,3 +59,30 @@ test('email recovery stays unavailable without delivery configuration while pass
  assert.equal((await f.req('/auth/forgot-password',null,'POST',{account:'no_email'})).status,503);
  await f.ok('/me/password',a.cookie,'POST',{currentPassword:'Initial account password!',password:'Changed without an email!'});
 });
+
+test('admin-entered recovery email is visible while awaiting verification',async t=>{
+ const f=await fixture(t),operator=await f.register('recovery_operator'),member=await f.register('recovery_member');
+ f.runtime.db.prepare('INSERT INTO report_reviewers VALUES (?)').run(operator.data.user.id);
+ const path=`/admin/users/${member.data.user.id}/recovery-email`;
+ const saved=await f.ok(path,operator.cookie,'PATCH',{email:'Member@example.com'});
+ assert.equal(saved.data.email,'member@example.com');
+ assert.equal(saved.data.verificationSent,true);
+ const users=await f.ok('/admin/users?email=member%40example.com',operator.cookie);
+ assert.equal(users.data.rows[0].email,'member@example.com');
+ assert.equal(users.data.rows[0].recovery,'Unverified');
+ assert.equal(users.data.rows[0].emailPending,1);
+ const token=f.link('verify').searchParams.get('verify_email');
+ assert.equal((await f.req('/auth/verify-email',null,'POST',{token})).status,403);
+ await f.ok('/auth/verify-email',member.cookie,'POST',{token});
+ assert.equal((await f.ok('/admin/users?email=member%40example.com',operator.cookie)).data.rows[0].emailPending,0);
+});
+
+test('an admin can save a pending recovery address while email delivery is unavailable',async t=>{
+ const f=await fixture(t,false),operator=await f.register('offline_mail_operator'),member=await f.register('offline_mail_member');
+ f.runtime.db.prepare('INSERT INTO report_reviewers VALUES (?)').run(operator.data.user.id);
+ const saved=await f.ok(`/admin/users/${member.data.user.id}/recovery-email`,operator.cookie,'PATCH',{email:'pending@example.com'});
+ assert.equal(saved.data.verificationSent,false);
+ const users=await f.ok('/admin/users?email=pending%40example.com',operator.cookie);
+ assert.equal(users.data.rows[0].email,'pending@example.com');
+ assert.equal(users.data.rows[0].recovery,'Unverified');
+});
