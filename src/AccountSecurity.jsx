@@ -32,17 +32,59 @@ export function ForgotPasswordDialog({config,onClose}){
     {!config.recoveryEmailEnabled?<p className="info-banner">Email recovery is not available yet. If you are signed in on another device, change your password in your profile. For Google Sign-in, use Google account recovery.</p>:sent?<p className="info-banner" role="status">If this account has a verified recovery email, a reset link will arrive shortly. Check your spam folder too. Google accounts should use Google account recovery.</p>:<Form submit="Send reset link" onSubmit={async form=>{await post('/auth/forgot-password',{account:form.get('account')});setSent(true);}}><Field label="Username or recovery email" name="account" autoComplete="username" required maxLength={254}/><p className="small-text muted">You must have verified a recovery email in your profile. Resetting your password does not recover self-managed encryption keys.</p></Form>}
   </Modal>;
 }
+function NewPasswordFields(){
+  return <>
+    <Field label="New password" name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={128}/>
+    <Field label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password" required minLength={8} maxLength={128}/>
+  </>;
+}
+
+function newPassword(form){
+  if(form.get('password')!==form.get('confirmPassword'))throw new Error('Your new passwords do not match.');
+  return form.get('password');
+}
+
+export function TemporaryPasswordChange({token,onLogin,onCancel}){
+  return <main className="account-link-page"><section className="account-link-panel"><Logo/><h1>Choose a new password</h1>
+    <p className="muted">Set your own password to finish signing in.</p>
+    <Form submit="Change password and sign in" onSubmit={async form=>{
+      const result=await post('/auth/temporary-password',{token,password:newPassword(form)});
+      onLogin(result.user);
+    }}><NewPasswordFields/></Form>
+    <button className="text-button" onClick={onCancel}>Back to sign in</button>
+  </section></main>;
+}
+
 export function AccountLink({action,onDone}){
-  const [done,setDone]=useState(false);
-  useEffect(()=>{const url=new URL(location.href);url.searchParams.delete('reset_password');url.searchParams.delete('verify_email');history.replaceState({},'',url);},[]);
+  const [done,setDone]=useState(false),[error,setError]=useState(null);
+  const verificationStarted=useRef(false);
   const verify=action.kind==='verify';
+  async function verifyAddress(){
+    setError(null);
+    try{
+      await post('/auth/verify-email',{token:action.token});
+      setDone(true);
+    }catch(err){setError(err.message);}
+  }
+  useEffect(()=>{
+    const url=new URL(location.href);
+    url.searchParams.delete('reset_password');url.searchParams.delete('verify_email');
+    history.replaceState({},'',url);
+    if(verify&&!verificationStarted.current){
+      verificationStarted.current=true;
+      void verifyAddress();
+    }
+  },[action.token,verify]);
   return <main className="account-link-page"><section className="account-link-panel"><Logo/><h1>{verify?'Verify your recovery email':'Choose a new password'}</h1>
-    {done?<><p role="status" className="info-banner">{verify?'Your recovery email is verified. You can now request password-reset links.':'Your password has been reset. Sign in with the new password.'}</p><button className="button primary" onClick={()=>onDone(!verify)}>{verify?'Continue to Churp':'Back to sign in'}</button></>:<>
-      <p className="muted">{verify?'Confirm that this email belongs to you.':'This changes your Churp sign-in password. Your encryption keys are kept separate.'}</p>
-      <Form submit={verify?'Verify email':'Reset password'} onSubmit={async form=>{
-        if(!verify && form.get('password')!==form.get('confirmPassword'))throw new Error('Your new passwords do not match.');
-        await post(verify?'/auth/verify-email':'/auth/reset-password',{token:action.token,...(!verify?{password:form.get('password')}:{})});setDone(true);
-      }}>{!verify && <><Field label="New password" name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={128}/><Field label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password" required minLength={8} maxLength={128}/></>}</Form>
+    {done?<><p role="status" className="info-banner">{verify?'Your recovery email is verified. You can now request password-reset links.':'Your password has been reset. Sign in with the new password.'}</p><button className="button primary" onClick={()=>onDone(!verify)}>{verify?'Continue to Churp':'Back to sign in'}</button></>:verify?<>
+      {error?<><p role="alert">{error}</p><button className="button primary" onClick={verifyAddress}>Try again</button></>:<p role="status">Verifying your recovery email…</p>}
+      <button className="text-button" onClick={()=>onDone(false)}>Back to Churp</button>
+    </>:<>
+      <p className="muted">This changes your Churp sign-in password. Your encryption keys are kept separate.</p>
+      <Form submit="Reset password" onSubmit={async form=>{
+        await post('/auth/reset-password',{token:action.token,password:newPassword(form)});
+        setDone(true);
+      }}><NewPasswordFields/></Form>
       <button className="text-button" onClick={()=>onDone(false)}>Back to Churp</button>
     </>}
   </section></main>;

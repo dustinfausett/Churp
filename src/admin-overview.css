@@ -139,3 +139,6 @@
 .admin-edit-cell-trigger::after { content:""; position:absolute; inset:0; cursor:text; }
 .admin-archive-button { border:1px solid var(--admin-border); background:var(--admin-sheet); border-radius:6px; padding:5px 10px; cursor:pointer; }
 .admin-users-table .admin-edit-cell-trigger { position:static; }
+
+.admin-user-help .admin-temporary-password { display:block; margin:8px 0 0; }
+.admin-temporary-password input { width:min(100%,300px); padding:5px; }

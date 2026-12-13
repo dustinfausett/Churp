@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { ArrowRight, ShieldCheck, Users, Sprout, LockKeyhole } from 'lucide-react';
 import { post } from './api';
 import { Field, Form, Logo } from './components';
-import { ForgotPasswordDialog } from './AccountSecurity';
+import { ForgotPasswordDialog, TemporaryPasswordChange } from './AccountSecurity';
 import GoogleSignIn from './GoogleSignIn';
 
 export default function Auth({ onLogin, config }) {
   const [signup, setSignup] = useState(()=>new URLSearchParams(location.search).get('signup')==='1');
   const [forgot,setForgot]=useState(false);
+  const [changeToken,setChangeToken]=useState(null);
+  if(changeToken)return <TemporaryPasswordChange token={changeToken} onLogin={onLogin} onCancel={()=>setChangeToken(null)}/>;
   return <div className="auth-page">
     <div className="auth-story">
       <Logo />
@@ -22,7 +24,10 @@ export default function Auth({ onLogin, config }) {
       {config.googleClientId && signup && <p className="small-text muted google-existing-account">Already use Churp? Sign in with your username first, then connect Google in Account settings.</p>}
       <div className="divider"><span>or continue with your username</span></div>
       <Form key={signup ? 'signup' : 'login'} submit={signup ? 'Create your account' : 'Sign in'} onSubmit={async form => {
-        const result = await post(`/auth/${signup ? 'register' : 'login'}`, Object.fromEntries(form)); onLogin(result.user,result.emailNotice);
+        const fields=Object.fromEntries(form);
+        const result = await post(`/auth/${signup ? 'register' : 'login'}`, signup?fields:{...fields,temporaryPasswordFlow:true});
+        if(result.temporaryPasswordToken)setChangeToken(result.temporaryPasswordToken);
+        else onLogin(result.user,result.emailNotice);
       }}>
         {signup && <Field label="Date of birth" name="birth_date" type="date" autoComplete="bday" max={new Date().toISOString().slice(0,10)} hint="Private. Under 18? A linked parent is required before you can continue." required/>}
         {signup && <Field label="Your name" name="name" placeholder="What should we call you?" autoComplete="name" required maxLength={80} />}

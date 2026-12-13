@@ -72,8 +72,7 @@ test('admin-entered recovery email is visible while awaiting verification',async
  assert.equal(users.data.rows[0].recovery,'Unverified');
  assert.equal(users.data.rows[0].emailPending,1);
  const token=f.link('verify').searchParams.get('verify_email');
- assert.equal((await f.req('/auth/verify-email',null,'POST',{token})).status,403);
- await f.ok('/auth/verify-email',member.cookie,'POST',{token});
+ await f.ok('/auth/verify-email',null,'POST',{token});
  assert.equal((await f.ok('/admin/users?email=member%40example.com',operator.cookie)).data.rows[0].emailPending,0);
 });
 
@@ -85,4 +84,31 @@ test('an admin can save a pending recovery address while email delivery is unava
  const users=await f.ok('/admin/users?email=pending%40example.com',operator.cookie);
  assert.equal(users.data.rows[0].email,'pending@example.com');
  assert.equal(users.data.rows[0].recovery,'Unverified');
+});
+
+test('temporary passwords grant only a one-time password change before sign-in',async t=>{
+ const f=await fixture(t,false);
+ const admin=await f.register('temporary_operator'),member=await f.register('temporary_member');
+ f.runtime.db.prepare('INSERT INTO report_reviewers VALUES (?)').run(admin.data.user.id);
+ const id=member.data.user.id,path=`/admin/users/${id}/temporary-password`;
+ assert.equal((await f.req(path,member.cookie,'POST',{})).status,403);
+ const issued=(await f.ok(path,admin.cookie,'POST',{})).data;
+ assert.ok(issued.expiresAt>Date.now());
+ const stored=f.runtime.db.prepare('SELECT * FROM temporary_passwords WHERE user_id=?').get(id);
+ assert.equal(stored.secret_hash,hash(issued.temporaryPassword));
+ const login={username:'temporary_member',password:issued.temporaryPassword,temporaryPasswordFlow:true};
+ assert.equal((await f.req('/auth/login',null,'POST',{...login,temporaryPasswordFlow:false})).status,401);
+ const claimed=await f.ok('/auth/login',null,'POST',login);
+ assert.ok(claimed.data.temporaryPasswordToken);
+ assert.equal(claimed.cookie,undefined);
+ assert.equal(claimed.data.user,undefined);
+ assert.equal((await f.req('/auth/login',null,'POST',login)).status,401);
+ const token=claimed.data.temporaryPasswordToken,password='New account password!';
+ assert.equal((await f.req('/auth/temporary-password',null,'POST',{token,password:issued.temporaryPassword})).status,400);
+ const changed=await f.ok('/auth/temporary-password',null,'POST',{token,password});
+ assert.equal(changed.data.user.id,id);
+ assert.equal((await f.req('/me',member.cookie)).status,401);
+ assert.equal((await f.req('/auth/temporary-password',null,'POST',{token,password})).status,400);
+ assert.equal((await f.req('/auth/login',null,'POST',{username:login.username,password:'Initial account password!'})).status,401);
+ assert.equal((await f.ok('/auth/login',null,'POST',{username:login.username,password})).data.user.id,id);
 });
