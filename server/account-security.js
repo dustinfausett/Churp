@@ -7,8 +7,8 @@ export function normalizeEmail(value) {
 }
 export function accountMailer({apiKey=process.env.RESEND_API_KEY,from=process.env.CHURP_EMAIL_FROM}={}) {
   if(!apiKey || !from)return null;
-  return async({to,subject,text})=>{
-    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:`Bearer ${apiKey}`,'content-type':'application/json'},body:JSON.stringify({from,to:[to],subject,text}),signal:AbortSignal.timeout(15000)});
+  return async({to,subject,text,html})=>{
+    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:`Bearer ${apiKey}`,'content-type':'application/json'},body:JSON.stringify({from,to:[to],subject,text,html}),signal:AbortSignal.timeout(15000)});
     if(!response.ok)throw new Error('Email delivery failed. Check the email provider configuration.');
   };
 }
@@ -43,7 +43,7 @@ export function installAccountSecurity({app,db,auth,session,transaction,publicUs
     run('DELETE FROM account_tokens WHERE expires_at<?',now-24*3600000);
     run('INSERT INTO account_tokens VALUES (?,?,?,?,?,?)',hash(value),user.id,kind,email,now,expires);
     const url=new URL('/',appUrl);url.searchParams.set(kind==='reset'?'reset_password':'verify_email',value);
-    try{await mailer({to:email,subject:kind==='reset'?'Reset your Churp password':'Verify your Churp recovery email',text:`${kind==='reset'?'Reset the password':'Verify the recovery email'} for your Churp account (${user.username}).\n\n${url.href}\n\nThis link expires in ${kind==='reset'?'30 minutes':'24 hours'} and can be used once. If you did not request it, ignore this email. Churp will never ask for your encryption recovery key.`});}
+    try{await mailer({to:email,...(kind==='verify'?{html:`<p>Verify this address to use it as your Churp recovery email.</p><p><a href="${url.href.replaceAll('&','&amp;').replaceAll('"','&quot;')}" style="display:inline-block;padding:10px 16px;background:#4b673b;color:white;border-radius:6px;text-decoration:none">Verify email</a></p><p>The link expires in 24 hours and can be used once. If you did not request it, ignore this email.</p>`}:{}),subject:kind==='reset'?'Reset your Churp password':'Verify your Churp recovery email',text:`${kind==='reset'?'Reset the password':'Verify the recovery email'} for your Churp account (${user.username}).\n\n${url.href}\n\nThis link expires in ${kind==='reset'?'30 minutes':'24 hours'} and can be used once. If you did not request it, ignore this email. Churp will never ask for your encryption recovery key.`});}
     catch(e){run('DELETE FROM account_tokens WHERE token_hash=?',hash(value));throw Object.assign(new Error('The email could not be sent. Please try again later.'),{status:503});}
   }
   async function stage(user,email,{keepPendingOnDeliveryFailure=false}={}){
