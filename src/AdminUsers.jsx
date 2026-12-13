@@ -59,7 +59,7 @@ function EditableCell({user,field,onSave}){
   </div>;
 }
 
-function UserOptions({user,open,onToggle,onClose,onReset,onDelete}){
+function UserOptions({user,open,onToggle,onClose,onReset,onDelete,archived=false}){
   const trigger=useRef(null),popup=useRef(null),id=useId();
   const [position,setPosition]=useState(null);
   function toggle(){
@@ -97,8 +97,8 @@ function UserOptions({user,open,onToggle,onClose,onReset,onDelete}){
     {open&&position&&createPortal(<div ref={popup} id={id} className="admin-user-options"
       style={{left:position.left,top:position.above?position.aboveTop:position.top,transform:position.above?'translateY(-100%)':undefined}}
       onBlur={event=>{if(event.relatedTarget&&!popup.current?.contains(event.relatedTarget)&&event.relatedTarget!==trigger.current)onClose();}}>
-      <button type="button" onClick={onReset}>Password Reset</button>
-      {user.access!=='Platform admin'&&<button type="button" onClick={onDelete}>Delete Account</button>}
+      {!archived&&<button type="button" onClick={onReset}>Password Reset</button>}
+      {(archived||user.access!=='Platform admin')&&<button type="button" onClick={onDelete}>{archived?'Delete Forever':'Delete Account'}</button>}
     </div>,document.body)}
   </>;
 }
@@ -120,8 +120,8 @@ function DeleteAccount({user,onClose,onDeleted}){
     }catch(err){setError(err.message);setPending(false);}
   }
   return <section className="admin-panel admin-user-help" aria-labelledby="delete-account-title">
-    <div><h2 id="delete-account-title">Delete {user.name} (@{user.username})?</h2><button type="button" disabled={pending} onClick={onClose}>Cancel</button></div>
-    <p>Deletion permanently removes access to this account and signs the user out.</p>
+    <div><h2 id="delete-account-title">Archive {user.name} (@{user.username})?</h2><button type="button" disabled={pending} onClick={onClose}>Cancel</button></div>
+    <p>Archiving signs the user out, removes account access, and releases the username for reuse.</p>
     {error&&<p className="admin-warning" role="alert">{error}</p>}
     {trees&&<form className="admin-delete-form" onSubmit={remove}>
       {trees.map(tree=>tree.members.length?<label key={tree.id}>New owner for {tree.name}
@@ -130,7 +130,7 @@ function DeleteAccount({user,onClose,onDeleted}){
           {tree.members.map(member=><option value={member.id} key={member.id}>{member.name} (@{member.username})</option>)}
         </select></label>:<p key={tree.id}>{tree.name} has no other members and will be archived.</p>)}
       <label>Type DELETE to confirm <input value={confirmation} onChange={e=>setConfirmation(e.target.value)} autoComplete="off"/></label>
-      <button type="submit" disabled={pending||confirmation!=='DELETE'||trees.some(tree=>tree.members.length&&!transfers[tree.id])}>{pending?'Deleting…':'Delete account'}</button>
+      <button type="submit" disabled={pending||confirmation!=='DELETE'||trees.some(tree=>tree.members.length&&!transfers[tree.id])}>{pending?'Archiving…':'Archive account'}</button>
     </form>}
   </section>;
 }
@@ -161,7 +161,7 @@ function PasswordHelp({user,onClose}){
   </section>;
 }
 
-export default function AdminUsers(){
+function ActiveUsers({onArchive}){
   const [fields,setFields]=useState({}),[page,setPage]=useState(1),[size,setSize]=useState(25);
   const [order,setOrder]=useState({sort:'signup',direction:'desc'}),[optional,setOptional]=useState([]);
   const [result,setResult]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(true);
@@ -187,7 +187,7 @@ export default function AdminUsers(){
     <header className="admin-header"><h1>Users</h1></header>
     {notice&&<p role="status">{notice}</p>}
     {help&&<PasswordHelp key={help.id} user={help} onClose={()=>setHelp(null)}/>}
-    {deletion&&<DeleteAccount key={deletion.id} user={deletion} onClose={()=>setDeletion(null)} onDeleted={()=>{setDeletion(null);saved('Account deleted.');}}/>}
+    {deletion&&<DeleteAccount key={deletion.id} user={deletion} onClose={()=>setDeletion(null)} onDeleted={()=>{setDeletion(null);saved('Account moved to Archived.');}}/>}
     <section className="admin-panel admin-user-directory" aria-label="User directory" aria-busy={loading}>
       <div className="admin-users-tools">
         <strong role="status">{loading?'Updating users…':error?'User total unavailable':result?`${count.format(result.total)} matching ${result.total===1?'user':'users'}`:''}</strong>
@@ -227,5 +227,74 @@ export default function AdminUsers(){
         </div>}
       </>}
     </section>
+    <div><button className="admin-archive-button" type="button" onClick={onArchive}>Archived</button></div>
   </>;
+}
+
+const archiveDate=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'America/Denver'});
+
+function ArchivedUsers({onBack}){
+  const [name,setName]=useState(''),[page,setPage]=useState(1),[refresh,setRefresh]=useState(0);
+  const [data,setData]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(true);
+  const [menu,setMenu]=useState(null),[target,setTarget]=useState(null),[confirmation,setConfirmation]=useState('');
+  const [pending,setPending]=useState(false),[deletionError,setDeletionError]=useState(null);
+  useEffect(()=>{
+    let active=true;
+    setLoading(true);setError(null);
+    const timer=setTimeout(()=>{
+      api(`/admin/archived-users?${new URLSearchParams({name,page})}`).then(result=>{
+        if(active)setData(result);
+      }).catch(err=>{if(active){setError(err.message);setData(null);}}).finally(()=>{if(active)setLoading(false);});
+    },200);
+    return()=>{active=false;clearTimeout(timer);};
+  },[name,page,refresh]);
+  async function deleteForever(event){
+    event.preventDefault();setPending(true);setDeletionError(null);
+    try{
+      await api(`/admin/archived-users/${encodeURIComponent(target.id)}`,{method:'DELETE',body:{confirmation}});
+      setTarget(null);setRefresh(value=>value+1);
+    }catch(error){setDeletionError(error.message);}
+    finally{setPending(false);}
+  }
+  const pages=data?Math.max(1,Math.ceil(data.total/data.size)):1;
+  return <>
+    <header className="admin-header"><h1>Users</h1><button type="button" className="admin-archive-button" onClick={onBack}>Back to Users</button></header>
+    {target&&<section className="admin-panel admin-user-help" aria-labelledby="admin-delete-forever">
+      <div><h2 id="admin-delete-forever">Delete {target.name} forever?</h2>
+        <button type="button" disabled={pending} onClick={()=>setTarget(null)}>Cancel</button></div>
+      <p>This permanently removes the archived account. Shared conversations retain their anonymous message history.</p>
+      <form className="admin-delete-form" onSubmit={deleteForever}>
+        <label>Type DELETE FOREVER to confirm <input value={confirmation} onChange={e=>setConfirmation(e.target.value)} autoComplete="off"/></label>
+        <button type="submit" disabled={pending||confirmation!=='DELETE FOREVER'}>{pending?'Deleting…':'Delete Forever'}</button>
+        {deletionError&&<p role="alert">{deletionError}</p>}
+      </form>
+    </section>}
+    <section className="admin-panel admin-user-directory" aria-labelledby="admin-archived-heading" aria-busy={loading}>
+      <div className="admin-users-tools"><h2 id="admin-archived-heading">Archived</h2>
+        <span role="status">{loading?'Loading archived accounts…':data?`${count.format(data.total)} matching ${data.total===1?'account':'accounts'}`:''}</span></div>
+      {error&&<p className="admin-warning" role="alert">{error}</p>}
+      <div className="admin-table-scroll"><table className="admin-users-table">
+        <thead><tr><th scope="col">Display name</th><th scope="col">Archived on</th><th scope="col">Options</th></tr>
+          <tr><td><ColumnSearch name="Display name" value={name} onChange={value=>{setName(value);setPage(1);}}/></td><td/><td/></tr>
+        </thead>
+        <tbody>{data?.rows.map(user=><tr key={user.id}>
+          <td>{user.name}</td><td>{archiveDate.format(user.archivedAt)}</td>
+          <td><UserOptions archived user={user} open={menu===user.id}
+            onToggle={()=>setMenu(menu===user.id?null:user.id)} onClose={()=>setMenu(null)}
+            onDelete={()=>{setTarget(user);setConfirmation('');setDeletionError(null);setMenu(null);}}/></td>
+        </tr>)}
+        {!loading&&!error&&data?.total===0&&<tr><td colSpan={3}>No archived accounts match this search.</td></tr>}</tbody>
+      </table></div>
+      {data&&pages>1&&<div className="admin-users-tools admin-users-pages">
+        <button type="button" disabled={loading||data.page<=1} onClick={()=>setPage(data.page-1)}>Previous</button>
+        <span>Page {data.page} of {pages}</span>
+        <button type="button" disabled={loading||data.page>=pages} onClick={()=>setPage(data.page+1)}>Next</button>
+      </div>}
+    </section>
+  </>;
+}
+
+export default function AdminUsers(){
+  const [archived,setArchived]=useState(false);
+  return archived?<ArchivedUsers onBack={()=>setArchived(false)}/>:<ActiveUsers onArchive={()=>setArchived(true)}/>;
 }

@@ -68,7 +68,7 @@ export function installAdminUsers({app, db, isPlatformAdmin}) {
           ELSE 'Unlinked' END AS parentLink,
         CASE WHEN u.deleted_at IS NULL AND EXISTS(SELECT 1 FROM report_reviewers r WHERE r.user_id=u.id)
           THEN 'Platform admin' ELSE 'Standard user' END AS access
-      FROM users u
+      FROM users u WHERE u.deleted_at IS NULL
     )`;
     const total=db.prepare(`${source} SELECT count(*) AS total FROM directory ${where}`).get(today,...values).total;
     const page=Math.min(Math.max(1,requested),Math.max(1,Math.ceil(total/size)));
