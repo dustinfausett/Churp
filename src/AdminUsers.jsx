@@ -1,4 +1,5 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useId,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {api,patch,post} from './api';
 
 const columns=[
@@ -23,25 +24,83 @@ function ColumnSearch({name,type,value,onChange}){
 
 function EditableCell({user,field,onSave}){
   const [editing,setEditing]=useState(false),[value,setValue]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(null);
+  const saving=useRef(false),trigger=useRef(null),errorId=useId();
   const email=field==='email';
   const label=columns.find(([key])=>key===field)[1];
-  async function save(event){
-    event.preventDefault();setBusy(true);setError(null);
+  async function save(input){
+    if(saving.current)return;
+    const next=input.value.trim(), original=user[field]??'';
+    if(next===original){setEditing(false);return;}
+    if(!input.validity.valid){setError(email?'Enter a valid email address.':'Enter a value.');return;}
+    saving.current=true;setBusy(true);setError(null);
     const url=`/admin/users/${encodeURIComponent(user.id)}`;
     try {
-      await patch(`${url}/${email?'recovery-email':'profile'}`,email?{email:value}:{field,value});
+      await patch(`${url}/${email?'recovery-email':'profile'}`,email?{email:next}:{field,value:next});
       setEditing(false);onSave(email?'Verification email sent. The user must open it from a browser signed in to their Churp account.':'Profile updated.');
     } catch(error){setError(error.message);}
-    finally{setBusy(false);}
+    finally{saving.current=false;setBusy(false);}
   }
-  if(editing)return <form className="admin-cell-edit" onSubmit={save}>
-    <input autoFocus type={email?'email':'text'} required maxLength={email?254:80} aria-label={label} value={value} onChange={e=>setValue(e.target.value)}/>
-    <div><button type="submit" disabled={busy}>Save</button><button type="button" disabled={busy} onClick={()=>{setEditing(false);setError(null);}}>Cancel</button></div>
-    {error&&<p role="alert">{error}</p>}
-  </form>;
-  return <button type="button" className="admin-edit-cell-trigger" aria-label={`Edit ${label} for ${user.name}`} onClick={()=>{setValue(user[field]??'');setEditing(true);}}>
-    {email?(user.recovery==='Unverified'?'Edit pending email':'Add email'):format(user[field])} <span aria-hidden="true">✎</span>
-  </button>;
+  return <div className="admin-editable-cell">
+    <button ref={trigger} type="button" className="admin-edit-cell-trigger" aria-label={`Edit ${label} for ${user.name}`}
+      hidden={editing} onClick={()=>{setValue(user[field]??'');setError(null);setEditing(true);}}>{format(user[field])}</button>
+    {editing&&<div className="admin-cell-edit">
+      <input autoFocus type={email?'email':'text'} required maxLength={email?254:80} aria-label={label}
+        aria-invalid={!!error} aria-describedby={error?errorId:undefined} readOnly={busy} value={value}
+        onChange={e=>{setValue(e.target.value);setError(null);}} onBlur={e=>void save(e.currentTarget)}
+        onKeyDown={e=>{
+          if(e.key==='Enter'){e.preventDefault();void save(e.currentTarget);}
+          if(e.key==='Escape'&&!saving.current){
+            e.preventDefault();setEditing(false);setError(null);
+            requestAnimationFrame(()=>trigger.current?.focus());
+          }
+        }}/>
+      {error&&<p id={errorId} role="alert">{error}</p>}
+    </div>}
+  </div>;
+}
+
+function UserOptions({user,open,onToggle,onClose,onReset,onDelete}){
+  const trigger=useRef(null),popup=useRef(null),id=useId();
+  const [position,setPosition]=useState(null);
+  function toggle(){
+    if(!open){
+      const box=trigger.current.getBoundingClientRect();
+      setPosition({left:Math.max(8,Math.min(box.right-160,window.innerWidth-168)),
+        top:box.bottom+4,above:box.bottom+100>window.innerHeight,aboveTop:box.top-4});
+    }
+    onToggle();
+  }
+  useEffect(()=>{
+    if(!open)return;
+    function outside(event){
+      if(!trigger.current?.contains(event.target)&&!popup.current?.contains(event.target))onClose();
+    }
+    function key(event){
+      if(event.key==='Escape'){onClose();trigger.current?.focus();}
+    }
+    function reposition(){onClose();}
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('keydown',key);
+    window.addEventListener('resize',reposition);
+    window.addEventListener('scroll',reposition,true);
+    return()=>{
+      document.removeEventListener('pointerdown',outside);
+      document.removeEventListener('keydown',key);
+      window.removeEventListener('resize',reposition);
+      window.removeEventListener('scroll',reposition,true);
+    };
+  },[open,onClose]);
+  useEffect(()=>{if(open)popup.current?.querySelector('button')?.focus({preventScroll:true});},[open]);
+  return <>
+    <button ref={trigger} type="button" aria-expanded={open} aria-controls={open?id:undefined}
+      aria-label={`Options for ${user.name}`} onClick={toggle}>Options</button>
+    {open&&position&&createPortal(<div ref={popup} id={id} className="admin-user-options"
+      style={{left:position.left,top:position.above?position.aboveTop:position.top,transform:position.above?'translateY(-100%)':undefined}}
+      onBlur={event=>{if(event.relatedTarget&&!popup.current?.contains(event.relatedTarget)&&event.relatedTarget!==trigger.current)onClose();}}>
+      <button type="button" onClick={onReset}>Password Reset</button>
+      {user.access!=='Platform admin'&&<button type="button" onClick={onDelete}>Delete Account</button>}
+    </div>,document.body)}
+  </>;
 }
 
 function DeleteAccount({user,onClose,onDeleted}){
@@ -149,17 +208,14 @@ export default function AdminUsers(){
             <button type="button" onClick={()=>sort(key)}>{name}{order.sort===key?(order.direction==='asc'?' ↑':' ↓'):''}</button>
           </th>)}<th scope="col">Options</th></tr>
           <tr>{visible.map(([key,name,type])=><td key={key}><ColumnSearch name={name} type={type} value={fields[key]||''} onChange={value=>change(key,value)}/></td>)}<td/></tr></thead>
-          <tbody>{!loading&&!error&&result?.rows.map(user=><tr key={user.id}>
+          <tbody>{!error&&result?.rows.map(user=><tr key={user.id}>
             {visible.map(([key])=><td key={key}>{user.status==='Active'&&user.access!=='Platform admin'&&
               (key==='name'||key==='username'||(key==='email'&&!user.email))
               ?<EditableCell user={user} field={key} onSave={saved}/>:format(user[key])}</td>)}
-            <td>{user.status==='Active'&&<>
-              <button type="button" aria-expanded={menu===user.id} aria-label={`Options for ${user.name}`} onClick={()=>setMenu(menu===user.id?null:user.id)}>Options</button>
-              {menu===user.id&&<div className="admin-row-actions">
-                <button type="button" onClick={()=>{setHelp(user);setDeletion(null);setMenu(null);}}>Password Reset</button>
-                {user.access!=='Platform admin'&&<button type="button" onClick={()=>{setDeletion(user);setHelp(null);setMenu(null);}}>Delete Account</button>}
-              </div>}
-            </>}</td>
+            <td>{user.status==='Active'&&<UserOptions user={user} open={menu===user.id}
+              onToggle={()=>setMenu(menu===user.id?null:user.id)} onClose={()=>setMenu(null)}
+              onReset={()=>{setHelp(user);setDeletion(null);setMenu(null);}}
+              onDelete={()=>{setDeletion(user);setHelp(null);setMenu(null);}}/>}</td>
           </tr>)}
           {!loading&&!error&&result?.total===0&&<tr><td colSpan={visible.length+1}>No users match these searches.</td></tr>}</tbody>
         </table></div>
