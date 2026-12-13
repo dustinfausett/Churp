@@ -241,6 +241,7 @@ export function createApp(options = {}) {
   const encryption = installEncryption({app,db,uploadDir,enabled:encryptionRequired,transaction,refresh,refreshUser,group,membership,visibleCircle,testing:options.testing});
   family=installFamily({app,db,encryption,transaction,refreshUser,publicUser,testing:options.testing,onApproved:(m,c)=>{run("UPDATE scheduled_parts SET receipt=json_set(receipt,'$.status','stored') WHERE json_extract(receipt,'$.channel')='private' AND json_extract(receipt,'$.status')='pending_approval' AND json_extract(receipt,'$.id')=?",m.id);notifyDevice(m.user_id===c.user_low?c.user_high:c.user_low,{title:'New private message on Churp',body:'You have a private message.',url:`/?conversation=${c.id}`},null,{channel:'private',messageId:m.id});}});
   reports=installReports({app,db,dataDir,encryption,encryptionRequired,family,visibleCircle,joined,transaction,refresh,refreshUser});
+  accountSecurity.adminPasswordReset(reports.isPlatform);
   const adminOverview=installAdminOverview({app,db,isPlatformAdmin:reports.isPlatform});
   app.use('/api',(req,res,next)=>{
     const meaningful=req.method==='POST'&&/^\/(?:communities|invitations\/accept|groups\/[^/]+\/(?:join|messages)|private\/conversations\/[^/]+\/messages|messages\/[^/]+\/(?:poll\/vote|rsvp\/respond))$/.test(req.path);

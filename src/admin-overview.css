@@ -12,7 +12,8 @@
 .admin-sidebar { display: flex; flex-direction: column; gap: 15px; padding: 18px 12px; background: var(--admin-sheet); border-right: 1px solid var(--admin-border); }
 .admin-brand { display: flex; align-items: center; gap: 3px; text-decoration: none; font-weight: 800; }
 .admin-brand img { width: 93px; height: auto; }
-.admin-sidebar nav a { display: block; border-radius: 9px; padding: 9px 12px; font-weight: 800; text-decoration: none; background: #e6eddb; }
+.admin-sidebar nav a { display: block; border-radius: 9px; padding: 9px 12px; font-weight: 800; text-decoration: none; }
+.admin-sidebar nav a[aria-current=page] { background: #e6eddb; }
 .admin-back { margin-top: auto; padding: 7px 3px; color: var(--admin-muted); }
 .admin-main { min-width: 0; padding: clamp(12px,2.3vw,28px); display: flex; flex-direction: column; gap: 12px; }
 .admin-header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -92,3 +93,27 @@
   font-size: 12px;
   box-shadow: 0 2px 8px #26352226;
 }
+
+.admin-overview-content { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.admin-users-tools,.admin-user-help > div { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:8px; }
+.admin-users-tools strong,.admin-user-help h2 { margin-right:auto; }
+.admin-user-directory > p { margin-bottom:8px; }
+.admin-users-tools button,.admin-users-tools summary,.admin-users-tools select,.admin-users-table td button,.admin-user-help button {
+  border:1px solid var(--admin-border); padding:4px 8px; border-radius:6px; cursor:pointer;
+}
+.admin-users-tools button:disabled { opacity:.5; cursor:default; }
+.admin-users-tools details { position:relative; }
+.admin-users-tools details > div {
+  position:absolute; right:0; z-index:2; display:grid; gap:6px;
+  min-width:180px; padding:10px; background:var(--admin-sheet); border:1px solid var(--admin-border); border-radius:8px;
+}
+.admin-users-tools details label { display:flex; align-items:center; gap:6px; font-size:12px; }
+.admin-users-tools input[type=checkbox] { width:auto; }
+.admin-users-table th button { font-weight:800; padding:0; }
+.admin-users-table input,.admin-users-table select {
+  width:100%; min-width:92px; padding:5px; background:var(--admin-sheet); color:var(--admin-ink);
+  border:1px solid var(--admin-border); border-radius:5px; font-size:12px;
+}
+.admin-users-pages { justify-content:flex-end; margin:8px 0 0; font-size:12px; }
+@media(max-width:800px) { .admin-sidebar nav { display:flex; } .admin-sidebar nav a { padding:6px; } }
+.admin-password-help-button { display:block; margin-top:4px; font-size:11px; }

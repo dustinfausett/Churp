@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {api} from './api';
+import AdminUsers from './AdminUsers';
 import './admin-overview.css';
 
 const periods=['day','week','month','year'];
@@ -93,7 +94,7 @@ function Metrics({items}){
  return <dl className="admin-metrics">{items.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-export default function AdminOverview(){
+function Overview(){
  const [period,setPeriod]=useState('day'),[overrides,setOverrides]=useState(defaults);
  const [data,setData]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(true);
  const [request,setRequest]=useState(0);
@@ -111,13 +112,7 @@ export default function AdminOverview(){
    if(value)next[key]=value;else delete next[key];
    return next;
  })}/>;
- return <div className="admin-shell">
-   <aside className="admin-sidebar">
-     <a className="admin-brand" href="/admin" aria-label="Churp Admin"><img src="/brand/churp-logo.webp" alt="" width="110" height="50"/><strong>Admin</strong></a>
-     <nav aria-label="Admin navigation"><a href="/admin" aria-current="page">Overview</a></nav>
-     <a className="admin-back" href="/">Back to Churp</a>
-   </aside>
-   <main className="admin-main" aria-busy={loading}>
+ return <div className="admin-overview-content" aria-busy={loading}>
      <header className="admin-header">
        <h1>Overview</h1>
        <div className="admin-segments" role="group" aria-label="Dashboard period">{periods.map(value=>
@@ -172,6 +167,20 @@ export default function AdminOverview(){
        </div>
        <p className="admin-note">Activity, new Tree creation, and delivery outcome tracking started {showTime(data.trackingSince,{year:'numeric',month:'short',day:'numeric'})}. In-progress periods compare with the same elapsed portion of the prior period.</p>
      </>}
-   </main>
+ </div>;
+}
+
+export default function AdminDashboard(){
+ const users=/^\/admin\/users\/?$/.test(location.pathname);
+ return <div className="admin-shell">
+   <aside className="admin-sidebar">
+     <a className="admin-brand" href="/admin" aria-label="Churp Admin"><img src="/brand/churp-logo.webp" alt="" width="110" height="50"/><strong>Admin</strong></a>
+     <nav aria-label="Admin navigation">
+       <a href="/admin" aria-current={users?undefined:'page'}>Overview</a>
+       <a href="/admin/users" aria-current={users?'page':undefined}>Users</a>
+     </nav>
+     <a className="admin-back" href="/">Back to Churp</a>
+   </aside>
+   <main className="admin-main">{users?<AdminUsers/>:<Overview/>}</main>
  </div>;
 }
