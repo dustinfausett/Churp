@@ -117,11 +117,20 @@
 .admin-users-pages { justify-content:flex-end; margin:8px 0 0; font-size:12px; }
 @media(max-width:800px) { .admin-sidebar nav { display:flex; } .admin-sidebar nav a { padding:6px; } }
 
-.admin-row-actions,.admin-cell-edit,.admin-delete-form { display:grid; gap:5px; margin-top:5px; }
-.admin-row-actions button { text-align:left; }
+.admin-cell-edit,.admin-delete-form { display:grid; gap:5px; margin-top:5px; }
 .admin-users-table .admin-edit-cell-trigger { padding:0; border:0; text-align:left; }
-.admin-cell-edit div { display:flex; gap:5px; }
 .admin-cell-edit p { white-space:normal; }
 .admin-delete-form { justify-items:start; margin-top:8px; }
 .admin-delete-form label { display:grid; gap:3px; }
 .admin-delete-form input,.admin-delete-form select { padding:5px; border:1px solid var(--admin-border); border-radius:6px; }
+
+.admin-editable-cell { min-width:0; }
+.admin-users-table .admin-edit-cell-trigger { cursor:text; }
+.admin-cell-edit { margin:0; }
+.admin-user-options {
+  position:fixed; z-index:1000; display:grid; gap:2px; width:160px; padding:5px;
+  color:#263522; background:#fffdf6; border:1px solid #d8dfcf; border-radius:8px;
+  box-shadow:0 4px 16px #26352226;
+}
+.admin-user-options button { text-align:left; padding:6px 8px; border-radius:5px; font-size:12px; cursor:pointer; }
+.admin-user-options button:hover,.admin-user-options button:focus-visible { background:#e6eddb; }
