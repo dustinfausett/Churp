@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {api} from './api';
 import './admin-overview.css';
 
@@ -20,11 +21,11 @@ function comparison(card,period){
  return `${delta>0?'+':''}${difference} vs. ${comparisons[period]}`;
 }
 
-function PeriodSelect({name,value,onChange}){
+function PeriodSelect({name,value,onChange,compact}){
  return <label className="admin-period">
    <span className="admin-hidden">{name} period</span>
    <select value={value||''} onChange={event=>onChange(event.target.value)}>
-     <option value="">Dashboard period</option>
+     {!compact&&<option value="">Dashboard period</option>}
      {periods.map(period=><option key={period} value={period}>{labels[period]}</option>)}
    </select>
  </label>;
@@ -38,6 +39,12 @@ function Panel({title,period,children,className=''}){
 }
 
 function Chart({points,line=false}){
+ const [hover,setHover]=useState(null);
+ function showPoint(event,point){
+   if(event.pointerType==='touch')return;
+   const {clientX:x,clientY:y}=event;
+   setHover({point,x,y,left:x>window.innerWidth-180,above:y>window.innerHeight-64});
+ }
  const known=points.filter(point=>point.value!=null);
  if(!known.length)return <p className="admin-empty">No tracked activity for this period yet.</p>;
  const width=480,height=140,left=38,right=18,baseline=113;
@@ -46,6 +53,7 @@ function Chart({points,line=false}){
  const step=(width-left-right)/points.length;
  const x=index=>left+(index+.5)*step;
  const y=value=>baseline-value/max*(baseline-16);
+ const hovered=hover&&points.includes(hover.point)?hover:null;
  const path=points.map((point,index)=>point.value==null?'':`${!index||points[index-1].value==null?'M':'L'} ${x(index)} ${y(point.value)}`).join(' ');
  return <>
    <svg className="admin-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Trend chart. Exact values are available below.">
@@ -54,10 +62,19 @@ function Chart({points,line=false}){
      {points.map((point,index)=><g key={index}>
        {point.value!=null&&(line?<circle cx={x(index)} cy={y(point.value)} r="3.5" fill="currentColor"/>:
          <rect className={point.complete?'':'partial'} x={x(index)-step*.32} y={y(point.value)} width={step*.64} height={baseline-y(point.value)} rx="2"/>)}
+       {point.value!=null&&<rect className="admin-chart-hit" x={x(index)-(line?8:step*.32)}
+         y={line?y(point.value)-8:Math.min(y(point.value),baseline-7)} width={line?16:step*.64}
+         height={line?16:Math.max(7,baseline-y(point.value))}
+         onPointerEnter={event=>showPoint(event,point)} onPointerMove={event=>showPoint(event,point)}
+         onPointerLeave={()=>setHover(null)} onPointerCancel={()=>setHover(null)}/>}
        {(points.length<=6||index%2===0||index===points.length-1)&&
          <text x={x(index)} y={baseline+17} textAnchor="middle">{point.label}</text>}
      </g>)}
    </svg>
+   {hovered&&createPortal(<div className="admin-chart-tooltip" aria-hidden="true" style={{
+     left:hovered.x+(hovered.left?-10:10),top:hovered.y+(hovered.above?-10:10),
+     transform:`translate(${hovered.left?'-100%':'0'},${hovered.above?'-100%':'0'})`,
+   }}><span>{hovered.point.label}{hovered.point.complete?'':' (partial)'}</span><strong>{number(hovered.point.value)}</strong></div>,document.body)}
    <details className="admin-data"><summary>View data</summary><dl>{points.map((point,index)=><div key={index}><dt>{point.label}{point.complete?'':' (partial)'}</dt><dd>{number(point.value)}</dd></div>)}</dl></details>
  </>;
 }
@@ -89,7 +106,7 @@ export default function AdminOverview(){
    }).finally(()=>{if(current)setLoading(false);});
    return()=>{current=false;};
  },[search,request]);
- const control=(key,name)=><PeriodSelect name={name} value={overrides[key]} onChange={value=>setOverrides(previous=>{
+ const control=(key,name,compact=false)=><PeriodSelect name={name} compact={compact} value={overrides[key]||(compact?period:undefined)} onChange={value=>setOverrides(previous=>{
    const next={...previous};
    if(value)next[key]=value;else delete next[key];
    return next;
@@ -112,7 +129,7 @@ export default function AdminOverview(){
      {error&&<p className="admin-warning" role="alert">{error.message} {error.status===401&&<a href="/">Sign in to Churp</a>}</p>}
      {loading&&!data&&<p className="admin-empty" role="status">Loading Overview…</p>}
      {data&&<>
-       <div className="admin-cards">{Object.entries(cardNames).map(([key,name])=><Panel title={name} key={key} period={control(key,name)}>
+       <div className="admin-cards">{Object.entries(cardNames).map(([key,name])=><Panel title={name} key={key} period={control(key,name,true)}>
          <strong className="admin-count">{number(data.cards[key].current)}</strong>
          <p>{comparison(data.cards[key],data.choices[key])}</p>
          {key==='messages'&&<small>{number(data.cards.messages.breakdown.nest)} Nest · {number(data.cards.messages.breakdown.private)} private</small>}
