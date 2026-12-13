@@ -69,3 +69,26 @@
   .admin-growth { grid-template-columns:minmax(0,1fr); }
   .admin-funnel { grid-template-columns:minmax(0,1fr); }
 }
+
+.admin-cards .admin-panel > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.admin-cards h2 { overflow-wrap: anywhere; }
+.admin-cards .admin-period select { padding: 2px 3px; font-size: 11px; }
+.admin-chart rect.admin-chart-hit { fill: transparent; }
+.admin-chart-tooltip {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  pointer-events: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #263522;
+  color: #fffdf6;
+  font-size: 12px;
+  box-shadow: 0 2px 8px #26352226;
+}
