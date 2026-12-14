@@ -5,3 +5,9 @@
 .message-focus-target:has(>.native-reaction-button){position:relative;padding-bottom:28px}
 .native-reaction-button{position:absolute;inset-inline-start:0;bottom:0;width:32px;min-height:32px;color:#6c7d4e;touch-action:manipulation}
 .message-focus-target.own>.native-reaction-button{inset-inline-start:auto;inset-inline-end:0}
+
+.message-reaction-footer .message-options-button {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:32px; min-height:32px; color:#6c7d4e; touch-action:manipulation;
+}
+.message-options-button:hover,.message-options-button:focus-visible { background:#e9eddf; border-radius:50%; }

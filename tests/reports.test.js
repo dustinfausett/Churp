@@ -113,3 +113,20 @@ test('closed reports go to the archive at Mountain midnight and authorized revie
  assert.equal((await f.ok('/reports?view=archived',admin)).queue.length,0);
  assert.deepEqual((await f.ok('/reports',admin)).queue.map(row=>row.status).sort(),['in_review','open']);
 });
+
+test('message deletion requires authorship, including for Nest owners',async t=>{
+ const f=await fixture(t),owner=await f.actor('delete_menu_owner'),sender=await f.actor('delete_menu_sender');
+ const tree=(await f.ok('/communities',owner,'POST',{name:'Delete Menu Tree'})).community;
+ const nest=(await f.ok(`/communities/${tree.id}/circles`,owner,'POST',{name:'Delete Menu Nest'})).group;
+ f.db.prepare("INSERT INTO community_members VALUES (?,?,'member')").run(tree.id,sender.id);
+ f.db.prepare('INSERT INTO group_members(group_id,user_id) VALUES (?,?)').run(nest.id,sender.id);
+ const msg=(await f.ok(`/groups/${nest.id}/messages`,sender,'POST',await f.nestRequest(sender,nest.id,'Nest deletion test'))).id;
+ assert.equal((await f.req(`/messages/${msg}`,owner,'DELETE')).status,403);
+ await f.ok(`/messages/${msg}`,sender,'DELETE');
+ assert.equal(f.db.prepare('SELECT deleted FROM messages WHERE id=?').get(msg).deleted,1);
+ const chat=await f.chat(sender,owner);
+ const dm=(await f.ok(`/private/conversations/${chat.id}/messages`,sender,'POST',await f.privateRequest(sender,chat.id,'Private deletion test'))).id;
+ assert.equal((await f.req(`/private/messages/${dm}`,owner,'DELETE')).status,403);
+ await f.ok(`/private/messages/${dm}`,sender,'DELETE');
+ assert.equal(f.db.prepare('SELECT deleted FROM private_messages WHERE id=?').get(dm).deleted,1);
+});
