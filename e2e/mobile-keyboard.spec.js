@@ -21,7 +21,7 @@ test('the private composer stays at the bottom as the keyboard opens and closes'
 
   const username = `keyboard_${randomUUID().slice(0,8)}`;
   const registered = await page.request.post('/api/auth/register', {data: {
-    birth_date: '1990-01-01', username, first_name:'Keyboard', last_name:'Keeper', display_name:'Keyboard note keeper', password: 'Keyboard viewport browser fixture!'
+    birth_date: '1990-01-01', username, first_name:'Keyboard', last_name:'Keeper', display_name:'Keyboard note keeper',email:'keyboard-tester@example.test', password: 'Keyboard viewport browser fixture!'
   }});
   expect(registered.status()).toBe(201);
   const tree=(await(await page.request.post('/api/communities',{data:{name:'Reading Tree'}})).json()).community;

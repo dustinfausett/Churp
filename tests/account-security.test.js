@@ -10,9 +10,9 @@ import { createApp } from '../server/app.js';
 import { installAdminOverview } from '../server/admin-overview.js';
 import { hash, passwordMatches } from '../server/security.js';
 
-async function fixture(t,email=true){
+async function fixture(t,email=true,options={}){
  const dir=mkdtempSync(join(tmpdir(),'churp-account-security-')),mail=[];
- const runtime=createApp({dataDir:dir,testing:true,googleClientId:'',pushEnabled:false,appUrl:'https://app.churptree.com',mailer:email?async value=>{mail.push(value);}:null});
+ const runtime=createApp({dataDir:dir,testing:true,googleClientId:'',pushEnabled:false,appUrl:'https://app.churptree.com',mailer:email?async value=>{mail.push(value);}:null,...options});
  const server=createServer(runtime.app);await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}/api`;
  t.after(async()=>{runtime.close();await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true});});
  async function req(path,cookie,method='GET',body,headers={}){const form=body instanceof FormData,r=await fetch(base+path,{method,headers:{...(cookie?{cookie}:{}),...(body&&!form?{'Content-Type':'application/json'}:{}),...headers},body:body?form?body:JSON.stringify(body):undefined});return {status:r.status,data:r.headers.get('content-type')?.includes('json')?await r.json():new Uint8Array(await r.arrayBuffer()),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
@@ -389,4 +389,34 @@ test('support screenshots are readable by the customer and authorized admins onl
  assert.equal(pictured.sender,'support');
  assert.deepEqual(Buffer.from((await f.ok(`/support/images/${pictured.imageId}`,member.cookie)).data),png);
  assert.equal((await f.req(`/support/images/${pictured.imageId}`,outsider.cookie)).status,404);
+});
+
+test('signup requires an email and keeps it pending when delivery is unavailable',async t=>{
+ const f=await fixture(t,false,{requireSignupEmail:true});
+ const password='Initial account password!',base={username:'email_required_signup',first_name:'First',last_name:'Last',birth_date:'1990-01-01',password};
+ assert.equal((await f.req('/auth/register',null,'POST',base)).status,400);
+ assert.equal((await f.req('/auth/register',null,'POST',{...base,email:'invalid'})).status,400);
+ const {data,cookie}=await f.ok('/auth/register',null,'POST',{...base,email:'PERSON@example.com'});
+ assert.equal(data.user.account_email_present,true);
+ assert.equal(data.user.pending_recovery_email,'person@example.com');
+ assert.equal(data.user.recovery_email_verified,false);
+ assert.equal((await f.ok('/me',cookie)).data.user.account_email_present,true);
+});
+
+test('existing users can submit missing names and email together without replacing an existing address',async t=>{
+ const f=await fixture(t),legacy=await f.register('setup_email_legacy');
+ assert.equal(legacy.data.user.account_email_present,false);
+ const names={first_name:'New',last_name:'Names'};
+ assert.equal((await f.req('/me/account-setup',legacy.cookie,'PATCH',names)).status,400);
+ const updated=(await f.ok('/me/account-setup',legacy.cookie,'PATCH',{...names,email:'legacy@example.com'})).data.user;
+ assert.equal(updated.pending_recovery_email,'legacy@example.com');
+ assert.equal(updated.name,'setup_email_legacy');
+ const verify=f.link('verify').searchParams.get('verify_email');
+ await f.ok('/auth/verify-email',null,'POST',{token:verify});
+ const second=(await f.ok('/me/account-setup',legacy.cookie,'PATCH',{email:'other@example.com'})).data.user;
+ assert.equal(second.recovery_email,'legacy@example.com');
+ assert.equal(second.pending_recovery_email,null);
+ const google=await f.register('setup_email_google',{first_name:'Google',last_name:'Member'});
+ f.runtime.db.prepare('UPDATE users SET google_email=? WHERE id=?').run('google@example.com',google.data.user.id);
+ assert.equal((await f.ok('/me',google.cookie)).data.user.account_email_present,true);
 });
