@@ -88,7 +88,7 @@ export function OwnerSupport({tree,onClose,onSent,viaUser=false}){
   return <Modal title={`Message ${tree.owner}`} subtitle={tree.name} onClose={onClose} wide backdropClass="admin-tree-modal">
     <p className="admin-note">Replies are shared with platform admins. Churp adds your first name and the Churp Support signature.</p>
     {loading&&<p role="status">Loading support conversation…</p>}
-    {sent&&<p role="status">Message sent.</p>
+    {sent&&<p role="status">Message sent.</p>}
     {more&&messages.length>0&&<button type="button" className="text-button" onClick={earlier}>Load earlier messages</button>}
     <div className="admin-owner-history">{messages.map(message=><div key={message.id}>
       <strong>{message.sender==='support'?'Churp Support':tree.owner}</strong><p>{message.body}</p>
