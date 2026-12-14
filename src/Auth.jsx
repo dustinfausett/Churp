@@ -37,7 +37,8 @@ export default function Auth({ onLogin, config }) {
             hint="Optional. Churp uses your first name by default and includes your last name if you’re an adult."/>
         </>}
         <Field label="Username" name="username" placeholder="e.g. alex_morgan" autoComplete="username" required minLength={3} maxLength={30} pattern="[A-Za-z0-9_]+" />
-        {signup && config.recoveryEmailEnabled && <Field label="Recovery email (recommended)" name="email" type="email" autoComplete="email" maxLength={254} hint="Verify this address to reset a forgotten password."/>}
+        {signup&&<Field label="Email address" name="email" type="email" autoComplete="email" required maxLength={254}
+          hint="Verify this address to reset a forgotten password."/>}
         <Field label="Password" name="password" type="password" placeholder={signup ? 'At least 8 characters' : 'Enter your password'} autoComplete={signup ? 'new-password' : 'current-password'} required minLength={signup ? 8 : undefined} maxLength={128} />
         {!signup && <p className="auth-session-note"><ShieldCheck size={14} /> You’ll stay signed in on this device.</p>}
       </Form>

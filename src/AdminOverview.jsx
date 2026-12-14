@@ -1,4 +1,4 @@
-import AccountNameSetup,{needsAccountName} from './AccountNameSetup';
+import AccountNameSetup,{needsAccountSetup} from './AccountNameSetup';
 import React,{useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {api,post} from './api';
@@ -192,7 +192,7 @@ export default function AdminDashboard(){
      <a href="/">{access.error.status===401?'Sign in to Churp':'Back to Churp'}</a>
    </>}
  </main>;
- if(needsAccountName(access.user))return <AccountNameSetup user={access.user}
+ if(needsAccountSetup(access.user))return <AccountNameSetup user={access.user}
    onSaved={user=>setAccess({allowed:true,user})} onLogout={async()=>{await post('/auth/logout');location.assign('/');}}/>;
  return <div className="admin-shell">
    <aside className="admin-sidebar">

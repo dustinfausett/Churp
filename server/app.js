@@ -34,7 +34,7 @@ import { installRsvps } from './rsvps.js';
 import {installDocuments} from './documents.js';
 import {parseDocument} from '../shared/documents.js';
 import { installAssignments } from './assignments.js';
-import { installAccountSecurity,accountMailer,normalizeEmail } from './account-security.js';
+import { installAccountSecurity,accountMailer,normalizeEmail,hasAccountEmail } from './account-security.js';
 import { parseRsvp, deadline } from '../shared/rsvps.js';
 import { parsePoll } from '../shared/polls.js';
 import {cleanMessageBody} from '../shared/bird-words.js';
@@ -103,7 +103,7 @@ export function createApp(options = {}) {
     return BIRDS.filter(b => birdAvailable(b,userId)&&(b.free || earned.has(b.id))).map(b => b.id);
   };
   let family,reports,calendars;
-  const publicUser = u => ({ family:family?.summary(u.id),reports:reports?.summary(u.id), has_password:!!u.password,has_google:!!u.google_id,google_email:u.google_email || null,recovery_email:u.email || null,recovery_email_verified:!!u.email_verified_at,pending_recovery_email:u.pending_email || null,notification_previews:!!u.notification_previews,id: u.id, username: u.username, name: accountDisplayName(u), first_name:u.first_name, last_name:u.last_name, display_name:u.first_name?u.display_name:u.display_name??u.name, tree_display_names:Object.fromEntries(all('SELECT community_id,display_name FROM tree_display_names WHERE user_id=?',u.id).map(row=>[row.community_id,row.display_name])), avatar_id: u.avatar_id,
+  const publicUser = u => ({ family:family?.summary(u.id),reports:reports?.summary(u.id), has_password:!!u.password,has_google:!!u.google_id,google_email:u.google_email || null,recovery_email:u.email || null,recovery_email_verified:!!u.email_verified_at,pending_recovery_email:u.pending_email || null,account_email_present:hasAccountEmail(u),notification_previews:!!u.notification_previews,id: u.id, username: u.username, name: accountDisplayName(u), first_name:u.first_name, last_name:u.last_name, display_name:u.first_name?u.display_name:u.display_name??u.name, tree_display_names:Object.fromEntries(all('SELECT community_id,display_name FROM tree_display_names WHERE user_id=?',u.id).map(row=>[row.community_id,row.display_name])), avatar_id: u.avatar_id,
     pet_animations:!!u.pet_animations, bird_id: activeBird(u.bird_id,u.id), visible_birds:BIRDS.filter(b=>birdIsVisible(b,birdNow(),b.secret?earnedBirds(u.id):[])).map(b=>b.id), bird_seasons:Object.fromEntries(BIRDS.filter(b=>b.seasonal).map(b=>[b.id,seasonalLabel(b,birdNow())])), avatar_choice:u.avatar_choice, avatar_style: u.avatar_style, unlocked_birds: unlockedBirds(u.id), last_community_id: u.last_community_id });
   const transaction = fn => {
     const requester=requestContext.getStore()?.user;if(requester&&one('SELECT deleted_at FROM users WHERE id=?',requester.id)?.deleted_at)fail(401,'This account is no longer available.');
@@ -200,8 +200,9 @@ export function createApp(options = {}) {
   installWebsite(app,{production,appUrl,explicitAppUrl:!!(options.appUrl || process.env.APP_URL)});
   app.post('/api/auth/register', authLimit, async (req, res) => {
     let username;try{username=normalizeUsername(req.body.username);}catch(e){fail(400,e.message);}
+    const emailRequired=!options.testing||options.requireSignupEmail===true;
+    if(emailRequired&&(!req.body.email||typeof req.body.email==='string'&&!req.body.email.trim()))fail(400,'Enter an email address to create your account.');
     const requestedEmail=req.body.email ? normalizeEmail(req.body.email) : null;
-    if(requestedEmail && !accountSecurity.enabled)fail(503,'Email delivery is awaiting setup. Create your account without an email, then add one in your profile later.');
     const password = req.body.password;
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) fail(400, 'Use a password between 8 and 128 characters.');
     let dob;try{dob=birthDate(req.body.birth_date);}catch(e){fail(400,e.message);}
@@ -209,8 +210,14 @@ export function createApp(options = {}) {
     const hashed = await passwordHash(password);
     if (one('SELECT 1 FROM users WHERE username=?', username)) fail(409, 'That username is already taken.');
     const id = randomUUID();
-    run("INSERT INTO users(id,username,name,password,avatar_style,birth_date,first_name,last_name,display_name) VALUES (?,?,?,?,'portrait',?,?,?,?)", id, username, names.name, hashed,dob,names.first_name,names.last_name,names.display_name);
-    let emailNotice=null;if(requestedEmail){try{await accountSecurity.stage(one('SELECT * FROM users WHERE id=?',id),requestedEmail);emailNotice='Check your inbox to verify your recovery email.';}catch{emailNotice='Your account is ready, but the recovery email could not be sent. Try again in your profile.';}}
+    if(requestedEmail&&one('SELECT 1 FROM users WHERE email=?',requestedEmail))fail(409,'That email is already linked to another Churp account.');
+    run("INSERT INTO users(id,username,name,password,avatar_style,birth_date,first_name,last_name,display_name,pending_email) VALUES (?,?,?,?,'portrait',?,?,?,?,?)",
+      id,username,names.name,hashed,dob,names.first_name,names.last_name,names.display_name,requestedEmail);
+    let emailNotice=null;
+    if(requestedEmail){
+      const result=await accountSecurity.stage(one('SELECT * FROM users WHERE id=?',id),requestedEmail,{keepPendingOnDeliveryFailure:true});
+      emailNotice=result.verificationSent?'Check your inbox to verify your email.':'Your email was saved. You can retry verification in Account settings.';
+    }
     res.status(201).json({ user: session(res, one('SELECT * FROM users WHERE id=?', id)),emailNotice });
   });
   app.post('/api/auth/login', authLimit, async (req, res) => {
@@ -241,7 +248,7 @@ export function createApp(options = {}) {
   // Nest membership updates emit their own refresh only when preferences or read state change.
   app.use('/api',(req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&! /\/(?:read|presence|activity)$/.test(req.path)&&!/^\/(?:groups\/[^/]+\/membership|nest-history\/[^/]+)$/.test(req.path))res.once('finish',()=>{if(res.statusCode<400)refreshUser(req.user.id);});next();});
   app.use('/api',(req,res,next)=>{
-    const setup=req.path==='/me/account-name'||req.path==='/native-push/subscribe'&&req.method==='DELETE'||req.path==='/me'||/^\/me\/deletion(?:\/|$)/.test(req.path)||req.path==='/badges'||req.path==='/events'||req.path==='/sync'||/^\/family(?:\/|$)/.test(req.path)||(/^\/e2ee\//.test(req.path)&&!/^\/e2ee\/(?:uploads|legacy)(?:\/|$)/.test(req.path));
+    const setup=req.path==='/me/account-name'||req.path==='/me/account-setup'||req.path==='/native-push/subscribe'&&req.method==='DELETE'||req.path==='/me'||/^\/me\/deletion(?:\/|$)/.test(req.path)||req.path==='/badges'||req.path==='/events'||req.path==='/sync'||/^\/family(?:\/|$)/.test(req.path)||(/^\/e2ee\//.test(req.path)&&!/^\/e2ee\/(?:uploads|legacy)(?:\/|$)/.test(req.path));
     if(setup)return next();
     try{family.requireReady(req.user.id);next();}catch(e){next(e);}
   });
@@ -347,6 +354,23 @@ export function createApp(options = {}) {
       names.first_name,names.last_name,names.display_name,names.name,u.id);
     refresh();
     res.json({user:publicUser(one('SELECT * FROM users WHERE id=?',u.id))});
+  });
+  app.patch('/api/me/account-setup',authLimit,async(req,res)=>{
+    const u=req.user;
+    const priorDisplay=u.display_name??(!u.first_name?u.name:null);
+    const names=profileNames(u,{
+      first_name:u.first_name||req.body.first_name,last_name:u.last_name||req.body.last_name,display_name:priorDisplay??'',
+    },{requireFullName:true});
+    const email=hasAccountEmail(u)?null:normalizeEmail(req.body.email);
+    let emailNotice=null;
+    if(email){
+      const result=await accountSecurity.stage(u,email,{keepPendingOnDeliveryFailure:true});
+      emailNotice=result.verificationSent?'Check your inbox to verify your email.':'Your email was saved. You can retry verification in Account settings.';
+    }
+    run('UPDATE users SET first_name=?,last_name=?,display_name=?,name=? WHERE id=?',
+      names.first_name,names.last_name,names.display_name,names.name,u.id);
+    refresh();
+    res.json({user:publicUser(one('SELECT * FROM users WHERE id=?',u.id)),emailNotice});
   });
   accountDeletion.installAdminDeletion(reports.isPlatform);
   app.patch('/api/admin/users/:id/profile',(req,res)=>{
