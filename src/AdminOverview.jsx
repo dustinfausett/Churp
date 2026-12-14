@@ -125,8 +125,10 @@ function Overview(){
      {loading&&!data&&<p className="admin-empty" role="status">Loading Overview…</p>}
      {data&&<>
        <div className="admin-cards">{Object.entries(cardNames).map(([key,name])=><Panel title={name} key={key} period={control(key,name,true)}>
-         <strong className="admin-count">{number(data.cards[key].current)}</strong>
-         <p>{comparison(data.cards[key],data.choices[key])}</p>
+         <strong className="admin-count">{data.cards[key].partial&&!data.cards[key].current?'—':number(data.cards[key].current)}</strong>
+         {key==='active'&&data.cards.active.partial?<p>Known active users. Earlier activity is based on retained sends and sign-ins.</p>:
+           key==='trees'&&data.cards.trees.partial?<p>{number(data.cards.trees.current??0)} dated creations. {number(data.cards.trees.undated)} existing Trees have no creation date.</p>:
+           <p>{comparison(data.cards[key],data.choices[key])}</p>}
          {key==='messages'&&<small>{number(data.cards.messages.breakdown.nest)} Nest · {number(data.cards.messages.breakdown.private)} private</small>}
          {key==='attention'&&<small>New reports and held sends in the period</small>}
        </Panel>)}</div>
@@ -165,7 +167,7 @@ function Overview(){
            ]}/>
          </Panel>
        </div>
-       <p className="admin-note">Activity, new Tree creation, and delivery outcome tracking started {showTime(data.trackingSince,{year:'numeric',month:'short',day:'numeric'})}. In-progress periods compare with the same elapsed portion of the prior period.</p>
+       <p className="admin-note">Full activity, Tree creation, and delivery outcome tracking started {showTime(data.trackingSince,{year:'numeric',month:'short',day:'numeric'})}. In-progress periods compare with the same elapsed portion of the prior period.</p>
      </>}
  </div>;
 }

@@ -5,6 +5,7 @@ import { mkdtempSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server/app.js';
+import { installAdminOverview } from '../server/admin-overview.js';
 import { hash, passwordMatches } from '../server/security.js';
 
 async function fixture(t,email=true){
@@ -143,4 +144,25 @@ test('admin rights control access and the last active admin cannot be removed',a
  await f.ok(path(memberId),admin.cookie,'PATCH',{enabled:false});
  assert.equal((await f.req('/admin/access',member.cookie)).status,403);
  assert.equal((await f.req('/admin/users',member.cookie)).status,403);
+});
+
+test('yearly Overview recovers historical activity and reports undated Trees separately',async t=>{
+ const f=await fixture(t,false),a=await f.register('history_operator'),b=await f.register('history_member');
+ const db=f.runtime.db,users=[a.data.user.id,b.data.user.id],age=30*86400000;
+ const tracked=Date.parse('2025-10-01T12:00:00Z'),earlier=Date.parse('2025-05-01T12:00:00Z');
+ db.prepare('UPDATE admin_metrics_config SET started_at=?').run(tracked);
+ for(const user of users)db.prepare('INSERT INTO sessions VALUES (?,?,?)').run('historic-'+user,user,earlier+age);
+ db.prepare('INSERT INTO admin_activity VALUES (?,?,?)').run(users[0],'2025-10-01',tracked);
+ db.prepare("INSERT INTO communities(id,name,owner_id) VALUES ('undated','Undated Tree',?)").run(users[0]);
+ db.prepare("INSERT INTO admin_tree_creations VALUES ('dated',?)").run(tracked);
+ let handler;
+ installAdminOverview({db,sessionAge:age,isPlatformAdmin:()=>true,app:{locals:{},
+   post(){},patch(){},get(path,fn){if(path==='/api/admin/overview')handler=fn;}}});
+ const clock=t.mock.method(Date,'now',()=>Date.parse('2025-12-01T12:00:00Z'));
+ try{
+   let result;
+   handler({user:{id:users[0]},query:{period:'year'}},{json(value){result=value;}});
+   assert.deepEqual(result.cards.active,{current:2,previous:null,partial:true});
+   assert.deepEqual(result.cards.trees,{current:1,previous:null,partial:true,undated:1});
+ }finally{clock.mock.restore();}
 });
