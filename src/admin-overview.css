@@ -180,3 +180,8 @@
 .admin-users-table .admin-ticket-number-overdue { background:#a52d35; color:#fff; }
 .admin-users-table .admin-ticket-row-overdue > td { background:#fbe8e8; }
 .admin-ticket-layout .form-footer .admin-close-ticket { margin-inline-end:auto; }
+
+.admin-ticket-tools { display:grid; gap:8px; margin-bottom:8px; }
+.admin-ticket-filters { display:flex; align-items:center; gap:8px; min-width:0; }
+.admin-ticket-filters input[type=search] { flex:1 1 0; width:0; min-width:0; }
+.admin-ticket-filters select { flex:0 1 auto; width:auto; max-width:32%; min-width:0; }
