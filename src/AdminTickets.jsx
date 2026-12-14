@@ -170,6 +170,6 @@ export default function AdminTickets(){
         <button type="button" disabled={loading||data.page>=pages} onClick={()=>setPage(data.page+1)}>Next</button>
       </div>}
     </section>
-    {!archived&&<div><button type="button" className="admin-archive-button" onClick={()=>switchView(true)}>Archived tickets</button></div>
+    {!archived&&<div><button type="button" className="admin-archive-button" onClick={()=>switchView(true)}>Archived tickets</button></div>}
   </>;
 }
