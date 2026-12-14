@@ -8,20 +8,20 @@ test('user directory requires platform access and counts combined filters before
   t.after(()=>db.close());
   db.exec(`
     CREATE TABLE users(id TEXT, name TEXT, username TEXT, deleted_at INTEGER, created_at TEXT, email TEXT,
-      email_verified_at INTEGER, pending_email TEXT, password TEXT, google_id TEXT, birth_date TEXT);
+      email_verified_at INTEGER, pending_email TEXT, password TEXT, google_id TEXT, birth_date TEXT, first_name TEXT, last_name TEXT);
     CREATE TABLE admin_activity(user_id TEXT, day TEXT);
     CREATE TABLE community_members(user_id TEXT, community_id TEXT);
     CREATE TABLE communities(id TEXT, name TEXT, owner_id TEXT, archived_at INTEGER);
     CREATE TABLE family_links(child_id TEXT, status TEXT);
     CREATE TABLE report_reviewers(user_id TEXT);
-    INSERT INTO users VALUES ('admin','Churp Admin','admin',NULL,'2025-01-01',NULL,NULL,NULL,'hash',NULL,'1980-06-01');
-    INSERT INTO users VALUES ('deleted','Former User','reserved',1,'2025-01-01',NULL,NULL,NULL,NULL,NULL,NULL);
+    INSERT INTO users VALUES ('admin','Churp Admin','admin',NULL,'2025-01-01',NULL,NULL,NULL,'hash',NULL,'1980-06-01',NULL,NULL);
+    INSERT INTO users VALUES ('deleted','Former User','reserved',1,'2025-01-01',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
     INSERT INTO admin_activity VALUES ('admin','2025-10-01');
     INSERT INTO report_reviewers VALUES ('admin');
     INSERT INTO communities VALUES ('tree','Maplewood School','admin',NULL),('archived','Old Maple Tree','admin',1);
     INSERT INTO community_members VALUES ('admin','tree'),('admin','archived');
     WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<30)
-    INSERT INTO users SELECT 'user-'||i,'Demo User '||i,'demo'||i,NULL,'2025-02-01',NULL,NULL,NULL,NULL,'google-'||i,NULL FROM n;
+    INSERT INTO users SELECT 'user-'||i,'Demo User '||i,'demo'||i,NULL,'2025-02-01',NULL,NULL,NULL,NULL,'google-'||i,NULL,NULL,NULL FROM n;
   `);
   let handle;
   installAdminUsers({app:{get(path,fn){if(path==='/api/admin/users')handle=fn;},patch(){}},db,isPlatformAdmin:id=>id==='admin'});

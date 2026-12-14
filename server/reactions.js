@@ -1,3 +1,4 @@
+import {treeDisplayName} from './profile-names.js';
 import {createHash} from 'node:crypto';
 import {rateLimit} from 'express-rate-limit';
 import * as enc from '../shared/encryption.js';
@@ -33,7 +34,7 @@ export function installReactions({app,db,encryption,encryptionRequired,family,vi
   return {readers,roster_hash:createHash('sha256').update(enc.canonical(readers.map(({id,fingerprint,custody})=>[id,fingerprint,custody]))).digest('hex')};
  }
  function states(req,channel,id){
-  return all(`SELECT r.*,u.name,COALESCE(h.public_key,i.public_key) AS signer_key FROM message_reactions r JOIN users u ON u.id=r.user_id
+  return all(`SELECT r.*,${channel==='nest'?treeDisplayName('u','(SELECT g.community_id FROM messages m JOIN groups g ON g.id=m.group_id WHERE m.id=r.nest_message_id)'):'u.name'} AS name,COALESCE(h.public_key,i.public_key) AS signer_key FROM message_reactions r JOIN users u ON u.id=r.user_id
     LEFT JOIN e2ee_identities i ON i.user_id=r.user_id LEFT JOIN e2ee_key_history h ON h.user_id=r.user_id AND h.fingerprint=r.signer_fingerprint
     WHERE r.${column(channel)}=? ${encryptionRequired||channel==='private'?'AND EXISTS(SELECT 1 FROM reaction_readers rr WHERE rr.reaction_id=r.id AND rr.user_id=?)':''} ORDER BY r.id`,id,...(encryptionRequired||channel==='private'?[req.user.id]:[])).map(r=>({...r,channel,message_id:id}));
  }

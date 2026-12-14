@@ -10,7 +10,7 @@ const columns=[
   ['email','Recovery email'],['access','Admin rights',['Platform admin','Standard user']],['treesOwned','Trees owned','count'],['recovery','Recovery email status',['Verified','Unverified','None']],
   ['signIn','Sign-in methods',['Password','Google','Password and Google','None']],
   ['ageGroup','Age group',['Adult','Minor','Unknown']],['parentLink','Parent link',['Linked','Pending','Unlinked']],
-  ['id','User ID'],
+  ['first_name','First name'],['last_name','Last name'],['id','User ID'],
 ];
 const count=new Intl.NumberFormat('en-US');
 const format=value=>typeof value==='number'?count.format(value):value??'—';
@@ -52,7 +52,7 @@ function EditableCell({user,field,onSave}){
       {format(user[field])}{email&&user.emailPending&&<small> · Pending verification</small>}
     </button>
     {editing&&<div className="admin-cell-edit">
-      <input autoFocus type={email?'email':'text'} required maxLength={email?254:80} aria-label={label}
+      <input autoFocus type={email?'email':'text'} required={field!=='last_name'} maxLength={email?254:80} aria-label={label}
         aria-invalid={!!error} aria-describedby={error?errorId:undefined} readOnly={busy} value={value}
         onChange={e=>{setValue(e.target.value);setError(null);}} onBlur={e=>void save(e.currentTarget)}
         onKeyDown={e=>{
@@ -243,7 +243,7 @@ function ActiveUsers({onArchive}){
           <tbody>{!error&&result?.rows.map(user=><tr key={user.id}>
             {visible.map(([key])=><td key={key}>{key==='treesJoined'?<button type="button" className="admin-tree-member-count" aria-label={`View Trees joined by ${user.name}`} onClick={()=>setTreesUser(user)}>{format(user[key])}</button>:
               key==='access'?<AdminRightsCell user={user} onSave={saved}/>:user.status==='Active'&&user.access!=='Platform admin'&&
-              (key==='name'||key==='username'||(key==='email'&&(!user.email||user.emailPending)))
+              (key==='name'||key==='first_name'||key==='last_name'||key==='username'||(key==='email'&&(!user.email||user.emailPending)))
               ?<EditableCell user={user} field={key} onSave={saved}/>:format(user[key])}</td>)}
             <td>{user.status==='Active'&&<UserOptions user={user} open={menu===user.id}
               onToggle={()=>setMenu(menu===user.id?null:user.id)} onClose={()=>setMenu(null)}

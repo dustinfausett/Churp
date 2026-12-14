@@ -374,6 +374,14 @@ export function openDatabase(path) {
   addColumn('sms_job_context','filter_nest','TEXT');
   addColumn('sms_threads','read_through','INTEGER NOT NULL DEFAULT 0');
   addColumn('users', 'birth_date', 'TEXT');
+  addColumn('users','first_name','TEXT');
+  addColumn('users','last_name','TEXT');
+  addColumn('users','display_name','TEXT');
+  db.exec(`CREATE TABLE IF NOT EXISTS tree_display_names (
+    community_id TEXT NOT NULL,user_id TEXT NOT NULL,display_name TEXT NOT NULL,
+    PRIMARY KEY(community_id,user_id),
+    FOREIGN KEY(community_id,user_id) REFERENCES community_members(community_id,user_id) ON DELETE CASCADE
+  )`);
   db.exec(`
     CREATE TABLE IF NOT EXISTS family_links (
       id TEXT PRIMARY KEY,parent_id TEXT NOT NULL REFERENCES users(id),child_id TEXT NOT NULL REFERENCES users(id),

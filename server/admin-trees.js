@@ -1,3 +1,4 @@
+import {treeDisplayName} from './profile-names.js';
 import {historyPeriods,periods,reportingWindow} from './admin-periods.js';
 
 const activityKinds="'chat','poll','poll_vote','rsvp','rsvp_response','assignments','document','sheet'";
@@ -84,9 +85,9 @@ export function installAdminTrees({app,db,isPlatformAdmin,transaction,refresh}){
   app.get('/api/admin/trees/:id/members',admin,(req,res)=>{
     const tree=db.prepare('SELECT id FROM communities WHERE id=?').get(req.params.id);
     if(!tree)return res.status(404).json({error:'This Tree is no longer available.'});
-    const members=db.prepare(`SELECT u.id,u.name,u.username,m.role FROM community_members m
+    const members=db.prepare(`SELECT u.id,${treeDisplayName('u','m.community_id')} AS name,u.username,m.role FROM community_members m
       JOIN users u ON u.id=m.user_id WHERE m.community_id=? AND u.deleted_at IS NULL
-      ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,u.name COLLATE NOCASE,u.id`).all(tree.id);
+      ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,name COLLATE NOCASE,u.id`).all(tree.id);
     res.json({members});
   });
   app.post('/api/admin/trees/:id/archive',admin,(req,res)=>{

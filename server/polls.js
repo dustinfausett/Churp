@@ -1,3 +1,4 @@
+import {treeDisplayName} from './profile-names.js';
 import { rateLimit } from 'express-rate-limit';
 import { parsePoll, parseVote } from '../shared/polls.js';
 
@@ -15,7 +16,7 @@ export function installPolls({ app, db, encryption, encryptionRequired, visibleC
   }
   app.get('/api/messages/:id/poll', (req, res) => {
     const { poll, canManage } = access(req);
-    const votes = all(`SELECT m.*,u.name,COALESCE(kh.public_key,ei.public_key) AS signer_key,
+    const votes = all(`SELECT m.*,${treeDisplayName('u','(SELECT community_id FROM groups WHERE id=m.group_id)')} AS name,COALESCE(kh.public_key,ei.public_key) AS signer_key,
       COALESCE(m.signer_fingerprint,ei.fingerprint) AS signer_fingerprint
       FROM poll_votes v JOIN messages m ON m.id=v.message_id JOIN users u ON u.id=m.user_id
       LEFT JOIN e2ee_identities ei ON ei.user_id=m.encrypted_by

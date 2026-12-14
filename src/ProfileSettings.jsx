@@ -33,7 +33,7 @@ const sections=[
   {id:'reports',title:'Safety & reports',description:'Report status and private review queue',icon:Flag},
   {id:'legal',title:'About & policies',description:'Terms, privacy and phone texting',icon:FileText},
 ];
-export default function ProfileSettings({user,config,appearance,onClose,onSave,onAccountUpdate,onLogout,onDeleted,onMessageSupport,initialAccountDeletion=false,notify}){
+export default function ProfileSettings({user,trees=[],config,appearance,onClose,onSave,onAccountUpdate,onLogout,onDeleted,onMessageSupport,initialAccountDeletion=false,notify}){
   const [section,setSection]=useState(initialAccountDeletion?'account':null),content=useRef(null);
   const selected=sections.find(s=>s.id===section);
   // Each screen starts at its heading instead of inheriting the previous scroll position.
@@ -46,7 +46,7 @@ export default function ProfileSettings({user,config,appearance,onClose,onSave,o
           {section==='reports'&&<button type="button" className="button primary settings-support-button" onClick={onMessageSupport}>Message support</button>}
         </div>
         {section==='reports'&&<SafetyReports/>}
-        {section==='profile' && <ProfileScreen user={user} onSave={onSave} onDone={onClose} notify={notify}/>}
+        {section==='profile' && <ProfileScreen user={user} trees={trees} onSave={onSave} onDone={onClose} notify={notify}/>}
         {section==='pet' && <PetScreen user={user} onSave={onSave} onAccountUpdate={onAccountUpdate} onDone={onClose} notify={notify}/>}
         {section==='account' && <><div className="settings-account-id"><span>Signed in as</span><strong>@{user.username}</strong></div><UsernameSettings user={user} onAccountUpdate={onAccountUpdate}/><GoogleAccountSettings user={user} config={config} onAccountUpdate={onAccountUpdate}/><AccountSecuritySettings user={user} config={config} onAccountUpdate={onAccountUpdate}/>{user.reports?.platform_admin&&<BackupSettings/>}<DeleteAccountSettings config={config} onDeleted={onDeleted} initialOpen={initialAccountDeletion}/></>}
         {section==='family' && <FamilySettings user={user}/>}
@@ -65,12 +65,25 @@ export default function ProfileSettings({user,config,appearance,onClose,onSave,o
     </div>
   </Modal>;
 }
-function ProfileScreen({user,onSave,onDone,notify}){
+function ProfileScreen({user,trees,onSave,onDone,notify}){
   const [avatarId,setAvatarId]=useState(user.avatar_id),[choice,setChoice]=useState(user.avatar_choice || 'blue'),[style,setStyle]=useState(user.avatar_style==='photo' ? 'photo' : 'portrait');
-  const [name,setName]=useState(user.name);
-  return <Form submit="Save profile" onSubmit={async()=>{await onSave({name,avatar_id:avatarId,avatar_choice:choice,avatar_style:style});notify('Profile updated.');onDone();}}>
-    <div className="profile-picture-preview"><Avatar name={name} id={avatarId} portrait={style==='portrait' ? choice : undefined} size={86}/><div><strong>Your profile picture</strong><p>People see this beside your messages.</p></div></div>
-    <Field label="Display name" name="name" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/>
+  const [name,setName]=useState(user.display_name??'');
+  const [first,setFirst]=useState(user.first_name??''),[last,setLast]=useState(user.last_name??'');
+  const [treeNames,setTreeNames]=useState(user.tree_display_names??{});
+  const previewName=name.trim()||(first.trim()?[first.trim(),user.family?.protected?null:last.trim()].filter(Boolean).join(' '):user.name);
+  return <Form submit="Save profile" onSubmit={async()=>{
+    await onSave({first_name:first,last_name:last,display_name:name,tree_display_names:Object.fromEntries(trees.map(tree=>[tree.id,treeNames[tree.id]??''])),
+      avatar_id:avatarId,avatar_choice:choice,avatar_style:style});
+    notify('Profile updated.');onDone();
+  }}>
+    <div className="profile-picture-preview"><Avatar name={previewName} id={avatarId} portrait={style==='portrait' ? choice : undefined} size={86}/><div><strong>Your profile picture</strong><p>People see this beside your messages.</p></div></div>
+    <Field label="First name" name="first_name" autoComplete="given-name" value={first} onChange={e=>setFirst(e.target.value)} maxLength={80}/>
+    <Field label="Last name" name="last_name" autoComplete="family-name" value={last} onChange={e=>setLast(e.target.value)} maxLength={80}/>
+    <Field label="Display name" name="display_name" autoComplete="nickname" value={name} onChange={e=>setName(e.target.value)} maxLength={80}
+      hint="Optional. If blank, Churp shows your first name, plus your last name if you’re an adult."/>
+    {trees.map(tree=><Field key={tree.id} label={`Display name for ${tree.name}`} name={`tree-name-${tree.id}`}
+      value={treeNames[tree.id]??''} onChange={event=>{const value=event.target.value;setTreeNames(previous=>({...previous,[tree.id]:value}));}}
+      maxLength={80} placeholder={previewName}/> )}
     <fieldset className="avatar-picker"><legend>Choose an avatar</legend><p className="small-text muted">20 birds, all included. Your pet is chosen separately.</p><div className="avatar-choice-grid">{AVATARS.map(avatar=><label key={avatar.id} className={`avatar-choice ${style==='portrait' && choice===avatar.id ? 'chosen' : ''}`}><input type="radio" name="profile_avatar" aria-label={avatar.name} checked={style==='portrait' && choice===avatar.id} onChange={()=>{setChoice(avatar.id);setStyle('portrait');}}/><span className="avatar-choice-art"><AvatarPortrait choice={avatar.id}/></span><strong>{avatar.name}</strong>{style==='portrait' && choice===avatar.id && <Check className="avatar-choice-check" size={15}/>}</label>)}</div></fieldset>
     <div className={`profile-upload ${style==='photo' ? 'is-selected' : ''}`}><h3>Or upload your own image</h3><AvatarEditor name={name} value={avatarId} onChange={id=>{setAvatarId(id);setStyle(id ? 'photo' : 'portrait');}}/>{avatarId && <button type="button" className="text-button" onClick={()=>setStyle('photo')}>{style==='photo' ? 'Using your uploaded image' : 'Use this image'}</button>}</div>
   </Form>;
