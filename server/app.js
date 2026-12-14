@@ -934,7 +934,7 @@ export function createApp(options = {}) {
     const m = one('SELECT * FROM messages WHERE id=?', req.params.id) || fail(404, 'Message not found.');
     const g = visibleCircle(req.user.id, m.group_id);
     if(['assignment_op','document_update'].includes(m.message_kind))fail(400,'Manage assignments from the shared list.');
-    if (m.user_id !== req.user.id && !groupAdmin(req.user.id, g)) fail(403, 'You can only delete your own messages.');
+    if (m.user_id !== req.user.id) fail(403, 'You can only delete your own messages.');
     transaction(() => {
       run("UPDATE messages SET deleted=1,body='',ciphertext=NULL WHERE id=?", m.id);
       run('DELETE FROM message_reactions WHERE nest_message_id=?',m.id);

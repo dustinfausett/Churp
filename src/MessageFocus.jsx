@@ -1,6 +1,6 @@
 import React,{cloneElement,useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Copy,SmilePlus,X} from 'lucide-react';
+import {Copy,MoreHorizontal,SmilePlus,X} from 'lucide-react';
 import {nativePlatform} from './native/runtime';
 import './message-focus.css';
 export const MESSAGE_HOLD_MS=750;
@@ -31,7 +31,7 @@ function FocusedMessage({children,reactions,actions,copyText,onClose,source,labe
  </div>,document.body);
 }
 
-export default function MessageFocus({children,reactions,actions,copyText,label='Message options',disabled=false,onClose,onActivate}){
+export default function MessageFocus({children,reactions,actions,copyText,label='Message options',disabled=false,showOptions=false,onClose,onActivate}){
  const [open,setOpen]=useState(false),source=useRef(),timer=useRef(),press=useRef(),unlisten=useRef(()=>{}),suppressClick=useRef(false),unguard=useRef(()=>{}),closed=useRef(onClose);closed.current=onClose;
  function cancel(){clearTimeout(timer.current);press.current=null;unlisten.current();unlisten.current=()=>{};}
  function close(){setOpen(false);unguard.current();closed.current?.();}
@@ -48,7 +48,7 @@ export default function MessageFocus({children,reactions,actions,copyText,label=
  function insideDialog(event){const dialog=event.target.closest('[role=dialog]');return dialog&&event.currentTarget.contains(dialog);}
  function start(event){
   if(insideDialog(event))return;
-  if(disabled||open||event.button!==0||event.isPrimary===false||event.target.closest('input,textarea,select,.native-reaction-button,[contenteditable=true]'))return;
+  if(disabled||open||event.button!==0||event.isPrimary===false||event.target.closest('input,textarea,select,.native-reaction-button,.message-options-button,[contenteditable=true]'))return;
   cancel();press.current={x:event.clientX,y:event.clientY,id:event.pointerId};
   const move=event=>{const p=press.current;if(p&&event.pointerId===p.id&&Math.hypot(event.clientX-p.x,event.clientY-p.y)>10)cancel();};
   const end=()=>cancel();
@@ -59,8 +59,10 @@ export default function MessageFocus({children,reactions,actions,copyText,label=
  const reactionButton = !disabled && reactions && nativePlatform() === 'ios' &&
   <button type="button" className="native-reaction-button icon-button" aria-label="React to message"
     onClick={()=>{cancel();setOpen(true);}}><SmilePlus size={17}/></button>;
+ const optionsButton=!disabled&&showOptions&&<button type="button" className="message-options-button icon-button"
+   aria-label={label} aria-haspopup="dialog" onClick={()=>{cancel();setOpen(true);}}><MoreHorizontal size={17}/></button>;
  const renderMessage=typeof children==='function' ? children : null;
- const message=renderMessage ? renderMessage(reactionButton) : children;
+ const message=renderMessage ? renderMessage(reactionButton,optionsButton) : children;
  const target=cloneElement(message,{
   children:reactionButton&&!renderMessage ? <>{message.props.children}{reactionButton}</> : message.props.children,
   ref:source,className:`${message.props.className||''} ${disabled?'':'message-focus-target'}`,
