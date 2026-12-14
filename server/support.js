@@ -121,14 +121,15 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
       LEFT JOIN support_ticket_images i ON i.message_id=m.id
       WHERE m.ticket_id=? AND m.id<? ORDER BY m.id DESC LIMIT 51`,t.id,cursor);
     return {ticket:t.id,ticketInfo:userView(t),more:rows.length>50,messages:rows.slice(0,50).reverse().map(m=>{
-      const body=vault.open('support-message',m.message_id,m.contents);
+      const plaintext=vault.open('support-message',m.message_id,m.contents);
+      const body=m.image_id&&plaintext===' '?'':plaintext;
       return {id:m.id,sender:m.sender,body:m.legacy_signature?body.replace(/\n\n[^\n]+\nChurp Support$/,''):body,at:m.created_at,imageId:m.image_id??null};
     })};
   }
   function append(t,sender,actor,value,attachment=null){
     const messageId=randomUUID(),now=Date.now();
     const result=run(`INSERT INTO support_ticket_messages(message_id,ticket_id,sender,agent_id,contents,created_at)
-      VALUES (?,?,?,?,?,?)`,messageId,t.id,sender,sender==='support'?actor.id:null,vault.seal('support-message',messageId,value),now);
+      VALUES (?,?,?,?,?,?)`,messageId,t.id,sender,sender==='support'?actor.id:null,vault.seal('support-message',messageId,value||' '),now);
     const id=Number(result.lastInsertRowid);
     if(attachment)run('INSERT INTO support_ticket_images VALUES (?,?,?)',id,attachment.mime,
       vault.seal('support-image',messageId,attachment.buffer.toString('base64')));

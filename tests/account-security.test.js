@@ -341,7 +341,11 @@ test('the multi-ticket migration preserves old ticket IDs and message foreign ke
    );
    INSERT INTO support_tickets VALUES ('legacy-id','member',NULL,'open',1,2,0);
  `);
- installSupport({app:{get(){},post(){},patch(){}},db,dataDir:dir});
+ installSupport({app:{get(){},post(){},patch(){}},db,dataDir:dir,transaction(fn){
+   db.exec('BEGIN');
+   try{const result=fn();db.exec('COMMIT');return result;}
+   catch(error){db.exec('ROLLBACK');throw error;}
+ }});
  assert.equal(db.prepare("SELECT number FROM support_tickets WHERE id='legacy-id'").get().number,1);
  db.exec(`INSERT INTO support_tickets(id,user_id,subject,created_at,updated_at) VALUES ('second-id','member','New issue',3,3);
    INSERT INTO support_ticket_messages(id,message_id,ticket_id,sender,agent_id,contents,created_at) VALUES (1,'original-message','legacy-id','user',NULL,'fixture',1);`);
