@@ -168,10 +168,9 @@ test('yearly Overview recovers historical activity and reports undated Trees sep
 });
 
 test('admin Tree stats and support share one authorized ticket with its owner',async t=>{
- const f=await fixture(t),operator=await f.register('trees_support_operator'),owner=await f.register('trees_support_owner'),other=await f.register('trees_support_other');
+ const f=await fixture(t),operator=await f.register('trees_support_operator',{name:undefined,first_name:'Dustin',last_name:'Support',display_name:'Support Operator'}),owner=await f.register('trees_support_owner'),other=await f.register('trees_support_other');
  const db=f.runtime.db,ownerId=owner.data.user.id;
  for(const actor of [operator,other])db.prepare('INSERT INTO report_reviewers VALUES (?)').run(actor.data.user.id);
- db.prepare("UPDATE users SET name='Dustin Support' WHERE id=?").run(operator.data.user.id);
  db.prepare("INSERT INTO communities(id,name,owner_id) VALUES ('support-tree','Support Tree',?)").run(ownerId);
  db.prepare("INSERT INTO community_members VALUES ('support-tree',?,'owner')").run(ownerId);
  db.prepare("INSERT INTO groups(id,community_id,name) VALUES ('support-nest','support-tree','Announcements')").run();
