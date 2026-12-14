@@ -81,6 +81,7 @@ export function installPrivateMessages({app,db,encryption,family,transaction,ref
   res.json({conversation:c,approval_required:!family.pairAllowed(viewer,peer)});
  });
  app.get('/api/private/conversations',(req,res)=>{const list=all(`SELECT c.*,pins.position AS pin_position,(SELECT token FROM private_read_markers WHERE user_id=? AND conversation_id=c.id) AS unread_token,u.id AS peer_id,CASE WHEN u.deleted_at IS NOT NULL THEN u.name ELSE COALESCE(pc.name,pn.name,u.name) END AS name,u.username,u.avatar_id,u.avatar_choice,u.avatar_style,(SELECT MAX(pm.id) FROM private_messages pm WHERE pm.conversation_id=c.id) AS latest_id,
+    (SELECT pm.created_at FROM private_messages pm WHERE pm.conversation_id=c.id ORDER BY pm.id DESC LIMIT 1) AS latest_message_at,
     (SELECT COUNT(*) FROM private_messages pm WHERE pm.conversation_id=c.id AND (pm.user_id<>? OR c.user_low=c.user_high) AND pm.deleted=0 AND pm.removed_by IS NULL AND pm.id>CASE WHEN c.user_low=? THEN c.read_low ELSE c.read_high END) AS unread
     FROM private_conversations c LEFT JOIN private_conversation_pins pins ON pins.conversation_id=c.id AND pins.user_id=? JOIN users u ON u.id=CASE WHEN c.user_low=? THEN c.user_high ELSE c.user_low END
     LEFT JOIN personal_contacts pc ON pc.owner_id=? AND pc.linked_user_id=u.id

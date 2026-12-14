@@ -109,6 +109,17 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  async function pinConversation(values){if(pinBusy||!selectedOptions)return;setPinBusy(true);try{await patch(`/private/conversations/${selectedOptions.id}/pin`,values);setOptions(null);refresh();}catch(e){setError(e.message);}finally{setPinBusy(false);}}
  async function changeRead(c,markUnread){try{if(markUnread&&conversationId===c.id)onConversation(null);await post(`/private/conversations/${c.id}/${markUnread?'unread':'read'}`,markUnread?{}:{through:Number.MAX_SAFE_INTEGER,unread_token:c.unread_token});setOptions(null);refresh();}catch(e){setError(e.message);}}
  async function blockConversation(c){if(pinBusy)return;setPinBusy(true);try{const mine=c.user_low===user.id?c.blocked_low:c.blocked_high;await patch(`/private/conversations/${c.id}/block`,{blocked:!mine});setOptions(null);refresh();}catch(e){setError(e.message);}finally{setPinBusy(false);}}
+ const recent=[
+   ...unpinned.map(chat=>({chat,at:Date.parse(chat.latest_message_at)||chat.created_at})),
+   ...support.filter(ticket=>ticket.status==='closed').map(ticket=>({ticket,at:ticket.lastMessageAt??ticket.createdAt})),
+ ].sort((a,b)=>b.at-a.at);
+ const openSupport=support.filter(ticket=>ticket.status!=='closed').sort((a,b)=>
+   (b.lastMessageAt??b.createdAt)-(a.lastMessageAt??a.createdAt)||b.number-a.number);
+ function supportRow(ticket){return <button key={`support-${ticket.id}`} type="button" className="support-list-row"
+   aria-current={conversationId===supportConversationId(ticket.id)?'page':undefined} onClick={()=>onConversation(supportConversationId(ticket.id))}>
+   <span><strong>Churp Support #{ticket.number}</strong><small>{ticket.subject}</small></span>
+   <small>{ticket.unread>0?`${ticket.unread} unread · `:''}{supportStatusLabel(ticket.status)}</small>
+ </button>;}
  function conversationRow(c){return <PrivateConversationRow key={c.id} conversation={c} selected={c.id===conversationId} onOpen={onConversation} onOptions={setOptions} onUnread={c=>changeRead(c,true)}/>;}
 
  async function deleteMessage(m){await api(`/private/messages/${m.id}`,{method:'DELETE'});refresh();}
@@ -118,12 +129,8 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  <button type="button" className={`private-row private-self-notes ${selfChat?.id===conversationId?'selected':''}`} aria-label="Open Notes to self" onClick={async()=>{if(selfChat)onConversation(selfChat.id);else try{await start({self:true});}catch{}}}><Avatar name={user.name} id={user.avatar_id} portrait={user.avatar_style!=='photo'?user.avatar_choice:undefined}/><span className="private-row-copy"><strong>Notes to self</strong><small>{user.family?.protected?'Notes and reminders · parent-supervised':'Your notes, uploads and reminders'}</small></span>{!!selfChat?.unread&&<span className="private-count">{selfChat.unread}</span>}</button>
  <button className="button primary private-compose" onClick={()=>onCompose({kind:'menu'})}><Plus size={18}/>Compose</button>
  <section className="private-chat-section" aria-label="Pinned conversations"><h2><Pin size={14}/>Pinned</h2>{pinned.map(conversationRow)}{!pinned.length&&<p className="small-text muted private-pin-hint">Pin a chat from its options to keep it here.</p>}</section>
- <section className="private-chat-section" aria-label="Other conversations"><h2>Conversations</h2>{support.map(ticket=><button key={ticket.id} type="button" className="support-list-row"
-   aria-current={conversationId===supportConversationId(ticket.id)?'page':undefined} onClick={()=>onConversation(supportConversationId(ticket.id))}>
-   <span><strong>Churp Support #{ticket.number}</strong><small>{ticket.subject}</small></span>
-   <small>{ticket.unread>0?`${ticket.unread} unread · `:''}{supportStatusLabel(ticket.status)}</small>
- </button>)}
-   {unpinned.map(conversationRow)}{!others.length&&!support.length&&<div className="personal-empty"><NavigationArt kind="messages"/><p>Your private conversations will appear here.</p></div>}</section></section>
+ <section className="private-chat-section" aria-label="Other conversations"><h2>Conversations</h2>{openSupport.map(supportRow)}
+   {recent.map(({chat,ticket})=>ticket?supportRow(ticket):conversationRow(chat))}{!others.length&&!support.length&&<div className="personal-empty"><NavigationArt kind="messages"/><p>Your private conversations will appear here.</p></div>}</section></section>
  {supportSelected&&<SupportConversation key={conversationId} conversationId={conversationId} version={version} onBack={()=>onConversation(null)} onRead={refreshSupport}/>}
  {conversationId&&!supportSelected&&<section className="private-chat">
  <ConversationHeader key={conversationId} name={current?.user_low===current?.user_high&&current?'Notes to self':current?.name||'Private conversation'}

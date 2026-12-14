@@ -152,10 +152,11 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
   const unreadCount=uid=>one(unreadSQL,uid).count;
   app.get('/api/support/tickets',(req,res)=>{
     privateResponse(res);
-    res.json({tickets:all(`SELECT t.*,(SELECT COUNT(*) FROM support_ticket_messages m
+    res.json({tickets:all(`SELECT t.*,(SELECT m.created_at FROM support_ticket_messages m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) AS last_message_at,
+      (SELECT COUNT(*) FROM support_ticket_messages m
       WHERE m.ticket_id=t.id AND m.sender='support' AND m.id>t.user_read_through) AS unread
       FROM support_tickets t WHERE t.user_id=? ORDER BY t.updated_at DESC,t.number DESC`,req.user.id)
-      .map(t=>({...userView(t),unread:t.unread})),
+      .map(t=>({...userView(t),lastMessageAt:t.last_message_at,createdAt:t.created_at,unread:t.unread})),
       trees:all(`SELECT c.id,c.name FROM communities c JOIN community_members m ON m.community_id=c.id
         WHERE m.user_id=? AND c.archived_at IS NULL ORDER BY c.name COLLATE NOCASE`,req.user.id)});
   });
