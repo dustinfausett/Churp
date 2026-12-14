@@ -112,10 +112,13 @@ function TreeMembers({tree,onClose}){
   },[tree.id]);
   return <Modal title={tree.name+' members'} onClose={onClose} backdropClass="admin-tree-modal">
     {error?<p role="alert">{error}</p>:!members?<p role="status">Loading members…</p>:members.length?
-      <ul className="admin-tree-member-list">{members.map(member=><li key={member.id}>
-        <a href={`/admin/users?user=${encodeURIComponent(member.id)}`}><strong>{member.name}</strong>
-          <span>@{member.username} · {label(member.role)}</span></a>
-      </li>)}</ul>:<p>No members found.</p>}
+      <div className="admin-table-scroll"><table className="admin-tree-member-table">
+        <thead><tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Role</th></tr></thead>
+        <tbody>{members.map(member=><tr key={member.id}>
+          <td><a href={`/admin/users?user=${encodeURIComponent(member.id)}`}>{member.name}</a></td>
+          <td>{member.username}</td><td>{label(member.role)}</td>
+        </tr>)}</tbody>
+      </table></div>:<p>No members found.</p>}
   </Modal>;
 }
 
