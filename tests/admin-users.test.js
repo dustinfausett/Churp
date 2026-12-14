@@ -11,15 +11,15 @@ test('user directory requires platform access and counts combined filters before
       email_verified_at INTEGER, pending_email TEXT, password TEXT, google_id TEXT, birth_date TEXT);
     CREATE TABLE admin_activity(user_id TEXT, day TEXT);
     CREATE TABLE community_members(user_id TEXT, community_id TEXT);
-    CREATE TABLE communities(id TEXT, owner_id TEXT, archived_at INTEGER);
+    CREATE TABLE communities(id TEXT, name TEXT, owner_id TEXT, archived_at INTEGER);
     CREATE TABLE family_links(child_id TEXT, status TEXT);
     CREATE TABLE report_reviewers(user_id TEXT);
     INSERT INTO users VALUES ('admin','Churp Admin','admin',NULL,'2025-01-01',NULL,NULL,NULL,'hash',NULL,'1980-06-01');
     INSERT INTO users VALUES ('deleted','Former User','reserved',1,'2025-01-01',NULL,NULL,NULL,NULL,NULL,NULL);
     INSERT INTO admin_activity VALUES ('admin','2025-10-01');
     INSERT INTO report_reviewers VALUES ('admin');
-    INSERT INTO communities VALUES ('tree','admin',NULL);
-    INSERT INTO community_members VALUES ('admin','tree');
+    INSERT INTO communities VALUES ('tree','Maplewood School','admin',NULL),('archived','Old Maple Tree','admin',1);
+    INSERT INTO community_members VALUES ('admin','tree'),('admin','archived');
     WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<30)
     INSERT INTO users SELECT 'user-'||i,'Demo User '||i,'demo'||i,NULL,'2025-02-01',NULL,NULL,NULL,NULL,'google-'||i,NULL FROM n;
   `);
@@ -31,7 +31,10 @@ test('user directory requires platform access and counts combined filters before
     return output;
   }
   assert.equal(request({},'member').status,403);
-  assert.equal(request({treesJoined:'hello'}).status,400);
+  assert.equal(request({treesJoined:'hello'}).body.total,0);
+ assert.equal(request({treesJoined:'maplewood'}).body.rows[0].id,'admin');
+ assert.equal(request({treesJoined:'old maple'}).body.total,0);
+ assert.equal(request({treesJoined:'maplewood',username:'demo'}).body.total,0);
   const result=request({status:'Active',name:'demo',treesJoined:'0..1',page:'2'}).body;
   assert.equal(result.total,30);
   assert.equal(result.rows.length,5);
