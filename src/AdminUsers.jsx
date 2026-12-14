@@ -1,11 +1,12 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {OwnerSupport} from './AdminTrees';
 import AdminRowOptions from './AdminRowOptions';
+import {Modal} from './components';
 import {api,patch,post} from './api';
 
 const columns=[
   ['name','Display name'],['username','Username'],['status','Account status',['Active','Deleted']],
-  ['signup','Signed up','date'],['lastActive','Last active','activity'],['treesJoined','Trees joined','count'],
+  ['signup','Signed up','date'],['lastActive','Last active','activity'],['treesJoined','Trees joined','joined'],
   ['email','Recovery email'],['access','Admin rights',['Platform admin','Standard user']],['treesOwned','Trees owned','count'],['recovery','Recovery email status',['Verified','Unverified','None']],
   ['signIn','Sign-in methods',['Password','Google','Password and Google','None']],
   ['ageGroup','Age group',['Adult','Minor','Unknown']],['parentLink','Parent link',['Linked','Pending','Unlinked']],
@@ -19,7 +20,7 @@ function ColumnSearch({name,type,value,onChange}){
   if(Array.isArray(type))return <select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>
     <option value="">All</option>{type.map(option=><option key={option}>{option}</option>)}
   </select>;
-  const placeholder={date:'YYYY-MM-DD',activity:'Date or none',count:'Count or range'};
+  const placeholder={date:'YYYY-MM-DD',activity:'Date or none',count:'Count or range',joined:'Count, range, or Tree name'};
   return <input type="search" aria-label={label} placeholder={placeholder[type]||'Search'} value={value} onChange={e=>onChange(e.target.value)}/>;
 }
 
@@ -168,13 +169,27 @@ function AdminRightsCell({user,onSave}){
   </>;
 }
 
+function JoinedTrees({user,onClose}){
+  const [trees,setTrees]=useState(null),[error,setError]=useState('');
+  useEffect(()=>{
+    let active=true;
+    api(`/admin/users/${encodeURIComponent(user.id)}/trees`).then(result=>{if(active)setTrees(result.trees);})
+      .catch(err=>{if(active)setError(err.message);});
+    return()=>{active=false;};
+  },[user.id]);
+  return <Modal title={`Trees joined by ${user.name}`} onClose={onClose}>
+    {error?<p role="alert">{error}</p>:!trees?<p role="status">Loading Trees…</p>:trees.length?
+      <ul>{trees.map(tree=><li key={tree.id}>{tree.name}</li>)}</ul>:<p>This user has joined no active Trees.</p>}
+  </Modal>;
+}
+
 function ActiveUsers({onArchive}){
   const initialUser=new URLSearchParams(window.location.search).get('user');
   const [fields,setFields]=useState(()=>initialUser?{id:initialUser}:{}),[page,setPage]=useState(1),[size,setSize]=useState(25);
   const [order,setOrder]=useState({sort:'signup',direction:'desc'}),[optional,setOptional]=useState(()=>initialUser?['id']:[]);
   const [result,setResult]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(true);
   const [help,setHelp]=useState(null),[deletion,setDeletion]=useState(null),[menu,setMenu]=useState(null);
-  const [supportUser,setSupportUser]=useState(null);
+  const [supportUser,setSupportUser]=useState(null),[treesUser,setTreesUser]=useState(null);
   const [refresh,setRefresh]=useState(0),[notice,setNotice]=useState(null);
   function clearUserLink(){
     if(!initialUser)return;
@@ -191,7 +206,7 @@ function ActiveUsers({onArchive}){
     setLoading(true);setError(null);
     const timer=setTimeout(()=>{
       api(`/admin/users?${search}`).then(data=>{if(current)setResult(data);}).catch(err=>{
-        if(current){setError(err);if(err.status===401||err.status===403){setResult(null);setHelp(null);setDeletion(null);setMenu(null);}}
+        if(current){setError(err);if(err.status===401||err.status===403){setResult(null);setTreesUser(null);setHelp(null);setDeletion(null);setMenu(null);}}
       }).finally(()=>{if(current)setLoading(false);});
     },200);
     return()=>{current=false;clearTimeout(timer);};
@@ -226,7 +241,8 @@ function ActiveUsers({onArchive}){
           </th>)}<th scope="col">Options</th></tr>
           <tr>{visible.map(([key,name,type])=><td key={key}><ColumnSearch name={name} type={type} value={fields[key]||''} onChange={value=>change(key,value)}/></td>)}<td/></tr></thead>
           <tbody>{!error&&result?.rows.map(user=><tr key={user.id}>
-            {visible.map(([key])=><td key={key}>{key==='access'?<AdminRightsCell user={user} onSave={saved}/>:user.status==='Active'&&user.access!=='Platform admin'&&
+            {visible.map(([key])=><td key={key}>{key==='treesJoined'?<button type="button" className="admin-tree-member-count" aria-label={`View Trees joined by ${user.name}`} onClick={()=>setTreesUser(user)}>{format(user[key])}</button>:
+              key==='access'?<AdminRightsCell user={user} onSave={saved}/>:user.status==='Active'&&user.access!=='Platform admin'&&
               (key==='name'||key==='username'||(key==='email'&&(!user.email||user.emailPending)))
               ?<EditableCell user={user} field={key} onSave={saved}/>:format(user[key])}</td>)}
             <td>{user.status==='Active'&&<UserOptions user={user} open={menu===user.id}
@@ -246,6 +262,7 @@ function ActiveUsers({onArchive}){
       </>}
     </section>
     <div><button className="admin-archive-button" type="button" onClick={onArchive}>Archived</button></div>
+    {treesUser&&<JoinedTrees user={treesUser} onClose={()=>setTreesUser(null)}/>}
     {supportUser&&<OwnerSupport viaUser tree={{id:supportUser.id,ownerId:supportUser.id,owner:supportUser.name}}
       onClose={()=>setSupportUser(null)} onSent={setNotice}/>} 
   </>;

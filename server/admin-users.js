@@ -12,7 +12,11 @@ function filters(query) {
     const input = query[key];
     if (typeof input !== 'string' || !input.trim()) continue;
     const value = input.trim().slice(0, 254);
-    if (type === 'date' && value === 'none') {
+    if (key==='treesJoined'&&!/^\d{1,9}(?:\.\.\d{1,9})?$/.test(value)) {
+      clauses.push(`EXISTS(SELECT 1 FROM community_members cm JOIN communities c ON c.id=cm.community_id
+        WHERE cm.user_id=directory.id AND c.archived_at IS NULL AND instr(lower(c.name),lower(?))>0)`);
+      values.push(value.replace(/^name:\s*/i,'')||value);
+    } else if (type === 'date' && value === 'none') {
       clauses.push(`${key} IS NULL`);
     } else if (type === 'date' || type === 'number') {
       const [first, last = first] = value.split('..');
@@ -36,6 +40,16 @@ function filters(query) {
 }
 
 export function installAdminUsers({app, db, isPlatformAdmin}) {
+  app.get('/api/admin/users/:id/trees',(req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    if(!isPlatformAdmin(req.user.id))return res.status(403).json({error:'Churp platform admin access is required.'});
+    if(!db.prepare('SELECT 1 FROM users WHERE id=? AND deleted_at IS NULL').get(req.params.id)){
+      return res.status(404).json({error:'This account is no longer available.'});
+    }
+    const trees=db.prepare(`SELECT c.id,c.name FROM community_members m JOIN communities c ON c.id=m.community_id
+      WHERE m.user_id=? AND c.archived_at IS NULL ORDER BY c.name COLLATE NOCASE,c.id`).all(req.params.id);
+    res.json({trees});
+  });
   app.get('/api/admin/access',(req,res)=>{
     res.set('Cache-Control','private, no-store');
     if(!isPlatformAdmin(req.user.id))return res.status(403).json({error:'Churp platform admin access is required.'});
