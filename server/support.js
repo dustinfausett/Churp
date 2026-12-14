@@ -118,7 +118,7 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
   const userView=t=>({id:t.id,number:t.number,subject:t.subject,status:t.status,updatedAt:t.updated_at});
   function openTicket(uid,treeId,subject='Support conversation',actor=uid){
     const id=randomUUID(),now=Date.now();
-    run('INSERT INTO support_tickets(id,user_id,tree_id,subject,created_at,updated_at,status) VALUES (?,?,?,?,?,?,'needs_reply')',id,uid,treeId,subject,now,now);
+    run("INSERT INTO support_tickets(id,user_id,tree_id,subject,created_at,updated_at,status) VALUES (?,?,?,?,?,?,'needs_reply')",id,uid,treeId,subject,now,now);
     event(id,actor,'Ticket opened');
     return ticket(id);
   }
