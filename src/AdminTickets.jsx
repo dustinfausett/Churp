@@ -1,9 +1,10 @@
 import React,{useEffect,useState} from 'react';
 import {api,patch,post} from './api';
-import {Field,Form} from './components';
-import {SupportImage,supportStatusLabel} from './SupportConversation';
+import {Field,Form,Modal} from './components';
+import {SupportImage,imageAccept,supportPayload,supportStatusLabel} from './SupportConversation';
 
-const statuses=['open','needs_reply','in_progress','waiting_on_user','closed'];
+const statuses=['needs_reply','waiting_on_user'];
+const dayMs=86400000;
 const dateFormat=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Denver'});
 const formatDate=value=>value?dateFormat.format(value):'—';
 const columns=[
@@ -14,18 +15,19 @@ const columns=[
 function TicketDetail({id,onBack}){
   const [data,setData]=useState(null),[fields,setFields]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [loading,setLoading]=useState(true),[noteMode,setNoteMode]=useState(false),[revision,setRevision]=useState(0);
-  const [text,setText]=useState('');
+  const [text,setText]=useState(''),[file,setFile]=useState(null),[closeOpen,setCloseOpen]=useState(false);
   const path=`/admin/tickets/${encodeURIComponent(id)}`;
   useEffect(()=>{
     let active=true;setLoading(true);setError('');
     api(path).then(result=>{
       if(!active)return;
       const d=result.details;
-      setData(result);setFields({subject:d.subject,status:d.status,category:d.category,assignedTo:d.assigned_to,version:d.version});
+      setData(result);setFields({subject:d.subject,category:d.category,assignedTo:d.assigned_to,version:d.version});
     }).catch(err=>{if(active)setError(err.message);}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[path,revision]);
   const refresh=()=>setRevision(value=>value+1);
+  const closed=data?.details.status==='closed';
   function change(key,value){setFields(previous=>({...previous,[key]:value}));}
   async function earlier(){
     try{
@@ -52,17 +54,20 @@ function TicketDetail({id,onBack}){
             <small> · {formatDate(message.at)}</small>{message.body&&<p>{message.body}</p>}{message.imageId&&<SupportImage id={message.imageId} admin/>}</div>)}
           {!data.messages.length&&<p>No messages yet.</p>}
         </div>
+        {closed?<p className="admin-note">This ticket is closed. A reply from the user will reopen it.</p>:<>
         <div className="admin-segments" role="group" aria-label="Response type">
-          <button type="button" aria-pressed={!noteMode} onClick={()=>{setNoteMode(false);setText('');}}>Reply to user</button>
-          <button type="button" aria-pressed={noteMode} onClick={()=>{setNoteMode(true);setText('');}}>Internal note</button>
+          <button type="button" aria-pressed={!noteMode} onClick={()=>{setNoteMode(false);setText('');setFile(null);}}>Reply to user</button>
+          <button type="button" aria-pressed={noteMode} onClick={()=>{setNoteMode(true);setText('');setFile(null);}}>Internal note</button>
         </div>
         <Form key={noteMode?'note':'reply'} submit={noteMode?'Save internal note':'Send reply'} onSubmit={async()=>{
-          await post(`${path}/${noteMode?'notes':'replies'}`,{body:text});
-          setText('');setNotice(noteMode?'Internal note saved.':'Reply sent.');refresh();
+          await post(`${path}/${noteMode?'notes':'replies'}`,supportPayload({body:text},noteMode?null:file));
+          setText('');setFile(null);setNotice(noteMode?'Internal note saved.':'Reply sent.');refresh();
         }}>
           <Field label={noteMode?'Internal note':'Reply to user'}><textarea value={text} onChange={event=>setText(event.target.value)}
-            rows={4} required maxLength={4000}/></Field>
-        </Form>
+            rows={4} required={noteMode||!file} maxLength={4000}/></Field>
+          {!noteMode&&<Field label="Image or screenshot (optional)" type="file" accept={imageAccept}
+            onChange={event=>setFile(event.target.files?.[0]??null)} key={revision} hint="PNG, JPEG, WebP, or GIF up to 5 MB."/>}
+        </Form></>}
         {!!data.notes.length&&<><h3>Internal notes</h3><div className="admin-owner-history">
           {data.notes.map(note=><div key={note.id}><strong>{note.agent||'Former admin'}</strong><small> · {formatDate(note.at)}</small><p>{note.body}</p></div>)}
         </div></>}
@@ -70,13 +75,12 @@ function TicketDetail({id,onBack}){
       <div className="admin-stack">
         <section className="admin-panel">
           <h2>Ticket details</h2>
-          <Form submit="Save ticket" onSubmit={async()=>{
+          <Form submit="Save ticket" footer={!closed&&<button type="button" className="button secondary admin-close-ticket"
+            disabled={loading} onClick={()=>setCloseOpen(true)}>Close ticket</button>} onSubmit={async()=>{
             await patch(path,fields);setNotice('Ticket updated.');refresh();
           }}>
             <Field name="subject" label="Subject" value={fields.subject} onChange={event=>change('subject',event.target.value)} required maxLength={120}/>
-            <Field label="Status"><select value={fields.status} onChange={event=>change('status',event.target.value)}>
-              {statuses.map(status=><option key={status} value={status}>{supportStatusLabel(status)}</option>)}
-            </select></Field>
+            <p className="admin-note">Status <strong>{supportStatusLabel(data.details.status)}</strong></p>
             <Field label="Category"><select value={fields.category} onChange={event=>change('category',event.target.value)}>
               {data.categories.map(category=><option key={category}>{category}</option>)}
             </select></Field>
@@ -96,14 +100,20 @@ function TicketDetail({id,onBack}){
         </section>
       </div>
     </div>}
+    {closeOpen&&<Modal title="Close ticket?" onClose={()=>setCloseOpen(false)}>
+      <p>The ticket will move to Archived tickets. If the user replies, it will reopen as Needs Reply.</p>
+      <Form submit="Close ticket" footer={<button type="button" className="button secondary" onClick={()=>setCloseOpen(false)}>Cancel</button>}
+        onSubmit={async()=>{await post(`${path}/close`,{version:fields.version});setCloseOpen(false);onBack();}}/>
+    </Modal>}
   </>;
 }
 
 export default function AdminTickets(){
-  const [status,setStatus]=useState('active'),[assignee,setAssignee]=useState(''),[q,setQ]=useState('');
+  const [archived,setArchived]=useState(false);
+  const [status,setStatus]=useState(''),[assignee,setAssignee]=useState(''),[q,setQ]=useState('');
   const [sort,setSort]=useState({sort:'updated_at',direction:'desc'}),[page,setPage]=useState(1);
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[selected,setSelected]=useState(null),[revision,setRevision]=useState(0);
-  const query=new URLSearchParams({status,assignee,q,page,...sort}).toString();
+  const query=new URLSearchParams({status,assignee,q,page,view:archived?'archived':'active',...sort}).toString();
   useEffect(()=>{
     if(selected)return;
     let active=true;setLoading(true);setError('');
@@ -116,8 +126,14 @@ export default function AdminTickets(){
   function by(column){
     setPage(1);setSort(previous=>({sort:column,direction:previous.sort===column&&previous.direction==='asc'?'desc':'asc'}));
   }
+  function switchView(value){setArchived(value);setPage(1);setData(null);setLoading(true);}
+  const now=Date.now();
+  const age=row=>(now-row.created_at)/dayMs;
   function cell(row,key){
-    if(key==='number')return <button type="button" className="text-button" onClick={()=>setSelected(row.id)}>#{row.number}</button>;
+    if(key==='number'){
+      const color=archived?'':age(row)>4?' admin-ticket-number-overdue':row.status==='needs_reply'?' admin-ticket-number-reply':'';
+      return <button type="button" className={`text-button admin-ticket-number${color}`} onClick={()=>setSelected(row.id)}>#{row.number}</button>;
+    }
     if(key==='subject')return <button type="button" className="text-button" onClick={()=>setSelected(row.id)}>{row.subject}</button>;
     if(key==='userName')return <a href={`/admin/users?user=${encodeURIComponent(row.user_id)}`}>{row.userName}</a>;
     if(key==='status')return supportStatusLabel(row.status);
@@ -125,15 +141,16 @@ export default function AdminTickets(){
     return row[key]||(key==='assignee'?'Unassigned':'—');
   }
   return <>
-    <header className="admin-header"><h1>Tickets</h1><button type="button" className="admin-refresh" onClick={()=>setRevision(value=>value+1)}>Refresh tickets</button></header>
+    <header className="admin-header"><h1>{archived?'Archived tickets':'Tickets'}</h1>
+      {archived&&<button type="button" className="admin-archive-button" onClick={()=>switchView(false)}>Back to Tickets</button>}<button type="button" className="admin-refresh" onClick={()=>setRevision(value=>value+1)}>Refresh tickets</button></header>
     <section className="admin-panel admin-user-directory" aria-label="Support ticket queue" aria-busy={loading}>
       <div className="admin-users-tools admin-ticket-filters">
         <strong role="status">{loading?'Loading tickets…':data?`${data.total} matching ${data.total===1?'ticket':'tickets'}`:''}</strong>
         <input type="search" aria-label="Search tickets" placeholder="Ticket #, subject, user, or Tree" value={q} onChange={event=>{setPage(1);setQ(event.target.value);}}/>
-        <select aria-label="Filter by ticket status" value={status} onChange={event=>{setPage(1);setStatus(event.target.value);}}>
-          <option value="active">Active statuses</option><option value="">All statuses</option>
+        {!archived&&<select aria-label="Filter by ticket status" value={status} onChange={event=>{setPage(1);setStatus(event.target.value);}}>
+          <option value="">All active statuses</option>
           {statuses.map(value=><option key={value} value={value}>{supportStatusLabel(value)}</option>)}
-        </select>
+        </select>}
         <select aria-label="Filter by assignee" value={assignee} onChange={event=>{setPage(1);setAssignee(event.target.value);}}>
           <option value="">All assignments</option><option value="unassigned">Unassigned</option><option value="mine">Assigned to me</option>
         </select>
@@ -143,7 +160,7 @@ export default function AdminTickets(){
         <thead><tr>{columns.map(([key,label])=><th key={key} scope="col" aria-sort={sort.sort===key?(sort.direction==='asc'?'ascending':'descending'):undefined}>
           <button type="button" onClick={()=>by(key)}>{label}{sort.sort===key?(sort.direction==='asc'?' ↑':' ↓'):''}</button>
         </th>)}</tr></thead>
-        <tbody>{data?.rows.map(row=><tr key={row.id}>{columns.map(([key])=><td key={key}>{cell(row,key)}</td>)}</tr>)}
+        <tbody>{data?.rows.map(row=><tr key={row.id} className={!archived&&age(row)>7?'admin-ticket-row-overdue':undefined}>{columns.map(([key])=><td key={key}>{cell(row,key)}</td>)}</tr>)}
           {!loading&&data?.total===0&&<tr><td colSpan={columns.length}>No tickets match these filters.</td></tr>}
         </tbody>
       </table></div>
@@ -153,5 +170,6 @@ export default function AdminTickets(){
         <button type="button" disabled={loading||data.page>=pages} onClick={()=>setPage(data.page+1)}>Next</button>
       </div>}
     </section>
+    {!archived&&<div><button type="button" className="admin-archive-button" onClick={()=>switchView(true)}>Archived tickets</button></div>}
   </>;
 }

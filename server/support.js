@@ -3,13 +3,13 @@ import {rateLimit} from 'express-rate-limit';
 import multer from 'multer';
 import {keyVault} from './key-vault.js';
 
-const statuses=['open','needs_reply','in_progress','waiting_on_user','closed'];
+const activeStatuses=['needs_reply','waiting_on_user'];
 const categories=['General','Account access','Safety','Technical issue','Billing','Other'];
 const schema=name=>`CREATE TABLE ${name}(
   number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   tree_id TEXT, subject TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'General',
-  status TEXT NOT NULL DEFAULT 'open', assigned_to TEXT REFERENCES users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'needs_reply', assigned_to TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, user_read_through INTEGER NOT NULL DEFAULT 0,
   version INTEGER NOT NULL DEFAULT 0
 )`;
@@ -38,6 +38,7 @@ function migrateTickets(db){
 export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUser,transaction,testing,notifySupport}){
   migrateTickets(db);
   db.exec(`
+    CREATE TABLE IF NOT EXISTS support_ticket_config(key TEXT PRIMARY KEY);
     CREATE INDEX IF NOT EXISTS support_ticket_user ON support_tickets(user_id,updated_at);
     CREATE TABLE IF NOT EXISTS support_ticket_messages(
       id INTEGER PRIMARY KEY, message_id TEXT NOT NULL UNIQUE,
@@ -70,6 +71,13 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
       run("UPDATE support_ticket_messages SET legacy_signature=1 WHERE sender='support'");
     });
   }
+  transaction(()=>{
+    if(run("INSERT OR IGNORE INTO support_ticket_config VALUES ('automatic_status_v1')").changes){
+      run(`UPDATE support_tickets AS t SET status=CASE WHEN (
+        SELECT m.sender FROM support_ticket_messages m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1
+      )='support' THEN 'waiting_on_user' ELSE 'needs_reply' END,version=version+1 WHERE status<>'closed'`);
+    }
+  });
   const vault=keyVault(dataDir,!!one('SELECT 1 FROM support_ticket_messages LIMIT 1')||!!one('SELECT 1 FROM support_ticket_notes LIMIT 1'));
   const limit=rateLimit({windowMs:15*60_000,limit:testing?1000:30,keyGenerator:req=>req.user.id});
   const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1,fields:3,fieldSize:16000}}).single('image');
@@ -110,7 +118,7 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
   const userView=t=>({id:t.id,number:t.number,subject:t.subject,status:t.status,updatedAt:t.updated_at});
   function openTicket(uid,treeId,subject='Support conversation',actor=uid){
     const id=randomUUID(),now=Date.now();
-    run('INSERT INTO support_tickets(id,user_id,tree_id,subject,created_at,updated_at) VALUES (?,?,?,?,?,?)',id,uid,treeId,subject,now,now);
+    run("INSERT INTO support_tickets(id,user_id,tree_id,subject,created_at,updated_at,status) VALUES (?,?,?,?,?,?,'needs_reply')",id,uid,treeId,subject,now,now);
     event(id,actor,'Ticket opened');
     return ticket(id);
   }
@@ -133,11 +141,7 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
     const id=Number(result.lastInsertRowid);
     if(attachment)run('INSERT INTO support_ticket_images VALUES (?,?,?)',id,attachment.mime,
       vault.seal('support-image',messageId,attachment.buffer.toString('base64')));
-    let next=t.status;
-    if(sender==='user'){
-      if(t.status==='waiting_on_user')next='in_progress';
-      else if(t.status==='closed'||t.status==='open')next='needs_reply';
-    }else if(t.status==='open'||t.status==='needs_reply'||t.status==='closed')next='in_progress';
+    const next=sender==='user'?'needs_reply':'waiting_on_user';
     run('UPDATE support_tickets SET status=?,updated_at=?,version=version+1 WHERE id=?',next,now,t.id);
     event(t.id,actor.id,sender==='support'?'Support replied':'User replied');
     if(next!==t.status)event(t.id,actor.id,`Status changed to ${next.replaceAll('_',' ')}`);
@@ -200,7 +204,7 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
   }
   app.get('/api/admin/trees/:id/support',platform,(req,res)=>adminHistory(req,res,owner(req.params.id),req.params.id));
   app.get('/api/admin/users/:id/support',platform,(req,res)=>adminHistory(req,res,account(req.params.id)));
-  function reply(t,actor,value){return append(t,'support',actor,value);}
+  function reply(t,actor,value,attachment){return append(t,'support',actor,value,attachment);}
   function deliver(t){
     refreshUser(t.user_id);
     notifySupport(t.user_id,t.id);
@@ -224,11 +228,10 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
   const directory=`SELECT t.*,u.username,${names} AS userName,c.name AS treeName,a.name AS assignee
     FROM support_tickets t JOIN users u ON u.id=t.user_id LEFT JOIN communities c ON c.id=t.tree_id
     LEFT JOIN users a ON a.id=t.assigned_to`;
-  const statusLabel=status=>status.replaceAll('_',' ');
   app.get('/api/admin/tickets',platform,(req,res)=>{
-    const clauses=[],params=[];
-    if(req.query.status==='active')clauses.push("t.status<>'closed'");
-    else if(statuses.includes(req.query.status)){clauses.push('t.status=?');params.push(req.query.status);}
+    const archived=req.query.view==='archived';
+    const clauses=[archived?"t.status='closed'":"t.status<>'closed'"],params=[];
+    if(!archived&&activeStatuses.includes(req.query.status)){clauses.push('t.status=?');params.push(req.query.status);}
     if(req.query.assignee==='unassigned')clauses.push('t.assigned_to IS NULL');
     if(req.query.assignee==='mine'){clauses.push('t.assigned_to=?');params.push(req.user.id);}
     const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,120):'';
@@ -258,15 +261,14 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
     res.json({...history(t,req.query.before),details:t,agents,notes,events,categories});
   });
   app.patch('/api/admin/tickets/:id',platform,(req,res)=>{
-    const {status,category,assignedTo,version}=req.body,subject=text(req.body.subject,'subject',120);
-    if(!statuses.includes(status)||!categories.includes(category)||!Number.isSafeInteger(version))fail(400,'Choose a valid ticket status and category.');
+    const {category,assignedTo,version}=req.body,subject=text(req.body.subject,'subject',120);
+    if(!categories.includes(category)||!Number.isSafeInteger(version))fail(400,'Choose a valid ticket category.');
     if(assignedTo!==null&&(typeof assignedTo!=='string'||!isPlatformAdmin(assignedTo)))fail(400,'Choose an active platform admin.');
     const t=transaction(()=>{
       const current=ticket(req.params.id);
       if(current.version!==version)fail(409,'This ticket has changed. Refresh it before saving.');
-      run(`UPDATE support_tickets SET subject=?,status=?,category=?,assigned_to=?,updated_at=?,version=version+1 WHERE id=?`,
-        subject,status,category,assignedTo,Date.now(),current.id);
-      if(current.status!==status)event(current.id,req.user.id,`Status changed to ${statusLabel(status)}`);
+      run(`UPDATE support_tickets SET subject=?,category=?,assigned_to=?,updated_at=?,version=version+1 WHERE id=?`,
+        subject,category,assignedTo,Date.now(),current.id);
       if(current.assigned_to!==assignedTo)event(current.id,req.user.id,assignedTo?`Assigned to ${one('SELECT name FROM users WHERE id=?',assignedTo).name}`:'Assignment cleared');
       if(current.subject!==subject)event(current.id,req.user.id,'Subject updated');
       if(current.category!==category)event(current.id,req.user.id,`Category changed to ${category}`);
@@ -274,9 +276,21 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
     });
     refreshUser(t.user_id);res.json({ok:true});
   });
-  app.post('/api/admin/tickets/:id/replies',platform,limit,(req,res)=>{
-    const t=ticket(req.params.id),value=text(req.body.body,'reply',4000);
-    const message=transaction(()=>reply(t,req.user,value));
+  app.post('/api/admin/tickets/:id/close',platform,(req,res)=>{
+    const t=transaction(()=>{
+      const current=ticket(req.params.id);
+      if(current.status==='closed')return current;
+      if(current.version!==req.body.version)fail(409,'This ticket has changed. Refresh it before closing.');
+      run("UPDATE support_tickets SET status='closed',updated_at=?,version=version+1 WHERE id=?",Date.now(),current.id);
+      event(current.id,req.user.id,'Ticket closed');
+      return current;
+    });
+    refreshUser(t.user_id);res.json({ok:true});
+  });
+  app.post('/api/admin/tickets/:id/replies',platform,limit,parseImage,(req,res)=>{
+    const t=ticket(req.params.id),attachment=image(req),value=messageBody(req,attachment);
+    if(t.status==='closed')fail(409,'The ticket is closed. The user can reopen it by replying.');
+    const message=transaction(()=>reply(t,req.user,value,attachment));
     deliver(t);res.status(201).json({message});
   });
   app.post('/api/admin/tickets/:id/notes',platform,limit,(req,res)=>{

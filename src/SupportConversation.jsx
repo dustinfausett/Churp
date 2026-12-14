@@ -9,11 +9,11 @@ import useConversationHistory from './useConversationHistory';
 
 export const supportConversationId=id=>id?`support:${id}`:'support';
 export const isSupportConversation=id=>id==='support'||(typeof id==='string'&&id.startsWith('support:'));
-export const supportStatusLabel=status=>({open:'Open',needs_reply:'Needs reply',in_progress:'In progress',waiting_on_user:'Waiting on user',closed:'Closed'})[status]||status;
+export const supportStatusLabel=status=>({needs_reply:'Needs Reply',waiting_on_user:'Waiting on User',closed:'Closed'})[status]||status;
 
-const imageAccept='image/png,image/jpeg,image/webp,image/gif';
+export const imageAccept='image/png,image/jpeg,image/webp,image/gif';
 
-function supportPayload(fields,file){
+export function supportPayload(fields,file){
   if(!file)return fields;
   const form=new FormData();
   for(const [key,value] of Object.entries(fields))if(value!=null)form.set(key,value);

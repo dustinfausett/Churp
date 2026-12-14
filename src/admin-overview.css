@@ -174,3 +174,9 @@
 .admin-ticket-events li { display:grid; gap:2px; border-bottom:1px solid var(--admin-border); padding:6px 0; }
 .support-list-row>span { display:grid; gap:2px; }
 @media(max-width:740px){ .admin-ticket-layout { grid-template-columns:minmax(0,1fr); } }
+
+.admin-users-table .admin-ticket-number { padding:3px 7px; border-radius:5px; }
+.admin-users-table .admin-ticket-number-reply { background:#f9e4a4; color:#3f3017; }
+.admin-users-table .admin-ticket-number-overdue { background:#a52d35; color:#fff; }
+.admin-users-table .admin-ticket-row-overdue > td { background:#fbe8e8; }
+.admin-ticket-layout .form-footer .admin-close-ticket { margin-inline-end:auto; }
