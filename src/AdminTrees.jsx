@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {api,post} from './api';
 import {Modal} from './components';
+import AdminRowOptions from './AdminRowOptions';
 
 const periods=['day','week','month','year'];
 const columns=[
@@ -8,7 +9,7 @@ const columns=[
   ['members','Members','Count or range'],['active','Active members','Count or range'],
   ['participation','Participation','Percent or range'],['messages','Messages sent','Count or range'],
   ['lastActivity','Last activity','Date or range'],['branches','Branches','Count or range'],['nests','Nests','Count or range'],
-  ['activeNests','Active Nests','Count or range'],['status','Status'],
+  ['activeNests','Active Nests','Count or range'],
 ];
 const number=new Intl.NumberFormat('en-US');
 const date=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'America/Denver'});
@@ -101,12 +102,46 @@ export function OwnerSupport({tree,onClose,onSent,viaUser=false}){
   </Modal>;
 }
 
+function TreeMembers({tree,onClose}){
+  const [members,setMembers]=useState(null),[error,setError]=useState('');
+  useEffect(()=>{
+    let active=true;
+    api(`/admin/trees/${encodeURIComponent(tree.id)}/members`).then(result=>{if(active)setMembers(result.members);})
+      .catch(err=>{if(active)setError(err.message);});
+    return()=>{active=false;};
+  },[tree.id]);
+  return <Modal title={tree.name+' members'} onClose={onClose} backdropClass="admin-tree-modal">
+    {error?<p role="alert">{error}</p>:!members?<p role="status">Loading members…</p>:members.length?
+      <ul className="admin-tree-member-list">{members.map(member=><li key={member.id}>
+        <a href={`/admin/users?user=${encodeURIComponent(member.id)}`}><strong>{member.name}</strong>
+          <span>@{member.username} · {label(member.role)}</span></a>
+      </li>)}</ul>:<p>No members found.</p>}
+  </Modal>;
+}
+
+function ArchiveTree({tree,onClose,onArchived}){
+  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
+  async function archive(){
+    setBusy(true);setError('');
+    try{
+      await post(`/admin/trees/${encodeURIComponent(tree.id)}/archive`);
+      onArchived();
+    }catch(err){setError(err.message);setBusy(false);}
+  }
+  return <Modal title={`Archive ${tree.name}?`} onClose={()=>{if(!busy)onClose();}} backdropClass="admin-tree-modal">
+    <p>This Tree will move to Archived trees and its Nests will be unavailable to members. Its history will be retained.</p>
+    {error&&<p role="alert">{error}</p>}
+    <button type="button" className="button primary" disabled={busy} onClick={archive}>{busy?'Archiving…':'Archive Tree'}</button>
+  </Modal>;
+}
+
 export default function AdminTrees({Chart}){
   const [period,setPeriod]=useState('month'),[filters,setFilters]=useState({}),[page,setPage]=useState(1);
   const [order,setOrder]=useState({sort:'name',direction:'asc'}),[data,setData]=useState(null);
   const [loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [archived,setArchived]=useState(false),[revision,setRevision]=useState(0);
   const [dialog,setDialog]=useState(null),[menu,setMenu]=useState(null);
-  const query=new URLSearchParams({period,page,...order,...filters}).toString();
+  const query=new URLSearchParams({period,page,view:archived?'archived':'active',...order,...filters}).toString();
   useEffect(()=>{
     let active=true;
     setLoading(true);setError('');
@@ -114,20 +149,16 @@ export default function AdminTrees({Chart}){
       if(active)setData(result);
     }).catch(err=>{if(active){setError(err.message);setData(null);}}).finally(()=>{if(active)setLoading(false);}),200);
     return()=>{active=false;clearTimeout(timer);};
-  },[query]);
-  useEffect(()=>{
-    if(!menu)return;
-    function dismiss(event){if(!event.target.closest('.admin-tree-options'))setMenu(null);}
-    function key(event){if(event.key==='Escape')setMenu(null);}
-    document.addEventListener('pointerdown',dismiss);document.addEventListener('keydown',key);
-    return()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',key);};
-  },[menu]);
+  },[query,revision]);
+  function switchView(next){
+    setArchived(next);setPage(1);setMenu(null);setData(null);setLoading(true);
+  }
   function filter(key,value){setPage(1);setFilters(previous=>({...previous,[key]:value}));}
   function sort(key){setPage(1);setOrder(previous=>({sort:key,direction:previous.sort===key&&previous.direction==='asc'?'desc':'asc'}));}
   function open(tree,kind){setMenu(null);setDialog({tree,kind});}
   const pages=data?Math.max(1,Math.ceil(data.total/data.size)):1;
   return <>
-    <header className="admin-header"><h1>Trees</h1></header>
+    <header className="admin-header"><h1>{archived?'Archived trees':'Trees'}</h1>{archived&&<button type="button" className="admin-archive-button" onClick={()=>switchView(false)}>Back to Trees</button>}</header>
     {notice&&<p role="status">{notice}</p>}
     <section className="admin-panel admin-user-directory" aria-label="Tree directory" aria-busy={loading}>
       <div className="admin-users-tools">
@@ -141,19 +172,18 @@ export default function AdminTrees({Chart}){
         <thead><tr>{columns.map(([key,name])=><th key={key} scope="col" aria-sort={order.sort===key?(order.direction==='asc'?'ascending':'descending'):undefined}>
           <button type="button" onClick={()=>sort(key)}>{name}{order.sort===key?(order.direction==='asc'?' ↑':' ↓'):''}</button>
         </th>)}<th scope="col">Options</th></tr>
-        <tr>{columns.map(([key,name,placeholder])=><td key={key}>{key==='status'
-          ?<select aria-label={`Search ${name}`} value={filters[key]||''} onChange={event=>filter(key,event.target.value)}><option value="">All</option><option>Open</option><option>Archived</option></select>
-          :<input type="search" aria-label={`Search ${name}`} placeholder={placeholder} value={filters[key]||''} onChange={event=>filter(key,event.target.value)}/>}
+        <tr>{columns.map(([key,name,placeholder])=><td key={key}>
+          <input type="search" aria-label={`Search ${name}`} placeholder={placeholder} value={filters[key]||''} onChange={event=>filter(key,event.target.value)}/>
         </td>)}<td/></tr></thead>
         <tbody>{data?.rows.map(tree=><tr key={tree.id}>
-          {columns.map(([key])=><td key={key}>{value(tree,key)}</td>)}
-          <td><div className="admin-tree-options">
-            <button type="button" aria-expanded={menu===tree.id} aria-label={`Options for ${tree.name}`} onClick={()=>setMenu(menu===tree.id?null:tree.id)}>Options</button>
-            {menu===tree.id&&<div className="admin-row-actions">
-              <button type="button" onClick={()=>open(tree,'statistics')}>Statistics</button>
-              {tree.ownerAvailable===1&&<button type="button" onClick={()=>open(tree,'message')}>Message</button>}
-            </div>}
-          </div></td>
+          {columns.map(([key])=><td key={key}>{key==='members'?<button className="admin-tree-member-count" type="button"
+            aria-label={`View members of ${tree.name}`} onClick={()=>open(tree,'members')}>{value(tree,key)}</button>:value(tree,key)}</td>)}
+          <td><AdminRowOptions name={tree.name} open={menu===tree.id}
+            onToggle={()=>setMenu(menu===tree.id?null:tree.id)} onClose={()=>setMenu(null)}>
+            <button type="button" onClick={()=>open(tree,'statistics')}>Statistics</button>
+            {tree.ownerAvailable===1&&<button type="button" onClick={()=>open(tree,'message')}>Message</button>}
+            {!archived&&<button type="button" onClick={()=>open(tree,'archive')}>Archive</button>}
+          </AdminRowOptions></td>
         </tr>)}
         {!loading&&data?.total===0&&<tr><td colSpan={columns.length+1}>No Trees match these searches.</td></tr>}</tbody>
       </table></div>
@@ -163,6 +193,11 @@ export default function AdminTrees({Chart}){
         <button type="button" disabled={loading||data.page>=pages} onClick={()=>setPage(data.page+1)}>Next</button>
       </div>}
     </section>
+    {!archived&&<div><button type="button" className="admin-archive-button" onClick={()=>switchView(true)}>Archived trees</button></div>}
+    {dialog?.kind==='members'&&<TreeMembers tree={dialog.tree} onClose={()=>setDialog(null)}/>}
+    {dialog?.kind==='archive'&&<ArchiveTree tree={dialog.tree} onClose={()=>setDialog(null)} onArchived={()=>{
+      setDialog(null);setNotice('Tree moved to Archived trees.');setRevision(current=>current+1);
+    }}/>}
     {dialog?.kind==='statistics'&&<TreeStatistics tree={dialog.tree} initialPeriod={period} onClose={()=>setDialog(null)} Chart={Chart}/>}
     {dialog?.kind==='message'&&<OwnerSupport tree={dialog.tree} onClose={()=>setDialog(null)} onSent={setNotice}/>}
   </>;

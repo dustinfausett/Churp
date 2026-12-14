@@ -121,14 +121,14 @@ export function createApp(options = {}) {
   }
   const community = id => one('SELECT * FROM communities WHERE id=? AND archived_at IS NULL', id) || fail(404, 'Tree not found.');
   function membership(userId, communityId) {
-    return one('SELECT * FROM community_members WHERE user_id=? AND community_id=?', userId, communityId) || fail(403, 'You are not a member of this Tree.');
+    return one('SELECT m.* FROM community_members m JOIN communities c ON c.id=m.community_id WHERE m.user_id=? AND m.community_id=? AND c.archived_at IS NULL', userId, communityId) || fail(403, 'You are not a member of this Tree.');
   }
   function communityAdmin(userId, id) {
     return ['owner', 'admin'].includes(membership(userId, id).role);
   }
-  function sub(id) { return one('SELECT * FROM subcommunities WHERE id=?', id) || fail(404, 'Branch not found.'); }
+  function sub(id) { return one('SELECT s.* FROM subcommunities s JOIN communities c ON c.id=s.community_id WHERE s.id=? AND c.archived_at IS NULL', id) || fail(404, 'Branch not found.'); }
   function group(id) {
-    return one('SELECT * FROM groups WHERE id=?', id) || fail(404, 'Nest not found.');
+    return one('SELECT g.* FROM groups g JOIN communities c ON c.id=g.community_id WHERE g.id=? AND c.archived_at IS NULL', id) || fail(404, 'Nest not found.');
   }
   function subAdmin(userId, s) {
     return communityAdmin(userId, s.community_id) || !!one("SELECT 1 FROM scoped_admins WHERE user_id=? AND scope_type='subcommunity' AND scope_id=?", userId, s.id);
@@ -248,7 +248,7 @@ export function createApp(options = {}) {
   accountSecurity.adminPasswordReset(reports.isPlatform);
   const support=installSupport({app,db,dataDir,isPlatformAdmin:reports.isPlatform,family,refreshUser,transaction,testing:options.testing,
     notifySupport:id=>notifyDevice(id,{title:'Churp Support',body:'You have a new support message.',url:'/?conversation=support'})});
-  installAdminTrees({app,db,isPlatformAdmin:reports.isPlatform});
+  installAdminTrees({app,db,isPlatformAdmin:reports.isPlatform,transaction,refresh});
   const adminOverview=installAdminOverview({app,db,isPlatformAdmin:reports.isPlatform,sessionAge:SESSION_AGE});
   app.use('/api',(req,res,next)=>{
     const meaningful=req.method==='POST'&&/^\/(?:communities|invitations\/accept|groups\/[^/]+\/(?:join|messages)|private\/conversations\/[^/]+\/messages|messages\/[^/]+\/(?:poll\/vote|rsvp\/respond))$/.test(req.path);
@@ -414,7 +414,7 @@ export function createApp(options = {}) {
   });
   app.get('/api/communities', (req, res) => res.json({ communities: all(`SELECT c.*,m.role,
     (SELECT COUNT(*) FROM community_members WHERE community_id=c.id) AS member_count
-    FROM communities c JOIN community_members m ON m.community_id=c.id WHERE m.user_id=? ORDER BY c.name`, req.user.id) }));
+    FROM communities c JOIN community_members m ON m.community_id=c.id WHERE m.user_id=? AND c.archived_at IS NULL ORDER BY c.name`, req.user.id) }));
   app.post('/api/communities', (req, res) => {
     const name = text(req.body.name, 'Tree name');
     const desc = description(req.body.description);

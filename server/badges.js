@@ -3,7 +3,7 @@ export function createBadges({db,family,encryptionRequired,smsUnread,supportUnre
  return {snapshot(uid){
   if(!family.ready(uid))return {count:0,nests:0,private:0,sms:0};
   const nests=db.prepare(`SELECT COALESCE(SUM(MAX(COALESCE(unread.n,0),gm.marked_unread)),0) AS n
-   FROM group_members gm JOIN groups g ON g.id=gm.group_id
+   FROM group_members gm JOIN groups g ON g.id=gm.group_id JOIN communities tree ON tree.id=g.community_id AND tree.archived_at IS NULL
    JOIN community_members cm ON cm.community_id=g.community_id AND cm.user_id=gm.user_id
    LEFT JOIN (SELECT m.group_id,COUNT(*) AS n FROM messages m JOIN group_members mine ON mine.group_id=m.group_id AND mine.user_id=?
     WHERE m.user_id<>? AND m.deleted=0 AND m.id>mine.last_read AND m.message_kind NOT IN ('poll_vote','rsvp_response','assignment_op','document_update')
