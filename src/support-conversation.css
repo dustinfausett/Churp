@@ -5,3 +5,10 @@
 .support-chat-message p { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
 .support-composer { display:flex; align-items:center; gap:8px; }
 .support-composer textarea { min-width:0; flex:1; resize:vertical; }
+
+.support-composer-wrap { display:grid; gap:6px; }
+.support-image-picker { display:grid; place-items:center; width:38px; height:38px; cursor:pointer; border-radius:50%; border:1px solid #d8dfcf; }
+.support-image-picker:focus-within { outline:2px solid #688251; outline-offset:2px; }
+.support-image-draft { display:flex; align-items:center; gap:6px; font-size:12px; }
+.support-image-draft span { overflow-wrap:anywhere; }
+.support-image img { max-width:min(100%,320px); max-height:240px; display:block; object-fit:contain; }

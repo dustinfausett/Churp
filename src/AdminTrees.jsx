@@ -1,3 +1,4 @@
+import {SupportImage} from './SupportConversation';
 import React,{useEffect,useState} from 'react';
 import {api,post} from './api';
 import {Modal} from './components';
@@ -88,12 +89,12 @@ export function OwnerSupport({tree,onClose,onSent,viaUser=false}){
     finally{setSending(false);}
   }
   return <Modal title={`Message ${tree.owner}`} subtitle={tree.name} onClose={onClose} wide backdropClass="admin-tree-modal">
-    <p className="admin-note">Replies are shared with platform admins. Churp adds your first name and the Churp Support signature.</p>
+    <p className="admin-note">Replies are shared with platform admins.</p>
     {loading&&<p role="status">Loading support conversation…</p>}
     {sent&&<p role="status">Message sent.</p>}
     {more&&messages.length>0&&<button type="button" className="text-button" onClick={earlier}>Load earlier messages</button>}
     <div className="admin-owner-history">{messages.map(message=><div key={message.id}>
-      <strong>{message.sender==='support'?'Churp Support':tree.owner}</strong><p>{message.body}</p>
+      <strong>{message.sender==='support'?'Churp Support':tree.owner}</strong>{message.body&&<p>{message.body}</p>}{message.imageId&&<SupportImage id={message.imageId} admin/>}
     </div>)}</div>
     {error&&<p role="alert">{error}</p>}
     <form className="admin-tree-compose" onSubmit={send}>

@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {api,patch,post} from './api';
 import {Field,Form} from './components';
-import {supportStatusLabel} from './SupportConversation';
+import {SupportImage,supportStatusLabel} from './SupportConversation';
 
 const statuses=['open','needs_reply','in_progress','waiting_on_user','closed'];
 const dateFormat=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Denver'});
@@ -49,7 +49,7 @@ function TicketDetail({id,onBack}){
         {data.more&&<button type="button" className="text-button" onClick={earlier}>Load earlier messages</button>}
         <div className="admin-owner-history">
           {data.messages.map(message=><div key={message.id}><strong>{message.sender==='support'?'Churp Support':data.details.userName}</strong>
-            <small> · {formatDate(message.at)}</small><p>{message.body}</p></div>)}
+            <small> · {formatDate(message.at)}</small>{message.body&&<p>{message.body}</p>}{message.imageId&&<SupportImage id={message.imageId} admin/>}</div>)}
           {!data.messages.length&&<p>No messages yet.</p>}
         </div>
         <div className="admin-segments" role="group" aria-label="Response type">
