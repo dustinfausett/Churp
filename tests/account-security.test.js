@@ -15,7 +15,7 @@ async function fixture(t,email=true){
  const runtime=createApp({dataDir:dir,testing:true,googleClientId:'',pushEnabled:false,appUrl:'https://app.churptree.com',mailer:email?async value=>{mail.push(value);}:null});
  const server=createServer(runtime.app);await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}/api`;
  t.after(async()=>{runtime.close();await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true});});
- async function req(path,cookie,method='GET',body,headers={}){const r=await fetch(base+path,{method,headers:{...(cookie?{cookie}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
+ async function req(path,cookie,method='GET',body,headers={}){const form=body instanceof FormData,r=await fetch(base+path,{method,headers:{...(cookie?{cookie}:{}),...(body&&!form?{'Content-Type':'application/json'}:{}),...headers},body:body?form?body:JSON.stringify(body):undefined});return {status:r.status,data:r.headers.get('content-type')?.includes('json')?await r.json():new Uint8Array(await r.arrayBuffer()),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
  async function ok(...args){const r=await req(...args);assert.ok(r.status<300,JSON.stringify(r));return r;}
  async function register(username,extra={}){return ok('/auth/register',null,'POST',{birth_date:'1990-01-01',username,name:username,password:'Initial account password!',...extra});}
  const link=kind=>new URL(mail.filter(m=>m.subject.includes(kind==='reset'?'Reset':'Verify')).at(-1).text.match(/https:\/\/\S+/)[0]);
@@ -188,7 +188,7 @@ test('admin Tree stats and support share one authorized ticket with its owner',a
  await f.ok(path,operator.cookie,'POST',{ownerId,body:'Can we help?'});
  assert.equal((await f.ok('/support/conversation',owner.cookie)).data.unread,1);
  const history=(await f.ok('/support/messages',owner.cookie)).data;
- assert.equal(history.messages[0].body,'Can we help?\n\nDustin\nChurp Support');
+ assert.equal(history.messages[0].body,'Can we help?');
  assert.equal((await f.ok('/support/messages',other.cookie)).data.messages.length,0);
  assert.equal((await f.ok('/support/conversation',owner.cookie,'POST',{})).data.ticket,history.ticket);
  await f.ok('/support/read',owner.cookie,'POST',{through:history.messages[0].id});
@@ -341,10 +341,37 @@ test('the multi-ticket migration preserves old ticket IDs and message foreign ke
    );
    INSERT INTO support_tickets VALUES ('legacy-id','member',NULL,'open',1,2,0);
  `);
- installSupport({app:{get(){},post(){},patch(){}},db,dataDir:dir});
+ installSupport({app:{get(){},post(){},patch(){}},db,dataDir:dir,transaction(fn){
+   db.exec('BEGIN');
+   try{const result=fn();db.exec('COMMIT');return result;}
+   catch(error){db.exec('ROLLBACK');throw error;}
+ }});
  assert.equal(db.prepare("SELECT number FROM support_tickets WHERE id='legacy-id'").get().number,1);
  db.exec(`INSERT INTO support_tickets(id,user_id,subject,created_at,updated_at) VALUES ('second-id','member','New issue',3,3);
-   INSERT INTO support_ticket_messages VALUES (1,'original-message','legacy-id','user',NULL,'fixture',1);`);
+   INSERT INTO support_ticket_messages(id,message_id,ticket_id,sender,agent_id,contents,created_at) VALUES (1,'original-message','legacy-id','user',NULL,'fixture',1);`);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM support_tickets WHERE user_id='member'").get().n,2);
  assert.equal(db.prepare("PRAGMA foreign_key_check('support_ticket_messages')").all().length,0);
+});
+
+test('support screenshots are readable by the customer and authorized admins only',async t=>{
+ const f=await fixture(t,false),member=await f.register('support_image_member'),outsider=await f.register('support_image_other'),admin=await f.register('support_image_admin');
+ f.runtime.db.prepare('INSERT INTO report_reviewers VALUES (?)').run(admin.data.user.id);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR6cAAAAASUVORK5CYII=','base64');
+ const intake=new FormData();
+ intake.set('subject','Screenshot issue');
+ intake.set('image',new Blob([png],{type:'image/png'}),'screenshot.png');
+ const ticket=(await f.ok('/support/tickets',member.cookie,'POST',intake)).data.ticket;
+ const thread=`/support/tickets/${ticket.id}/messages`;
+ const history=(await f.ok(thread,member.cookie)).data.messages;
+ assert.equal(history[0].body,'');
+ const id=history[0].imageId;
+ assert.deepEqual(Buffer.from((await f.ok(`/support/images/${id}`,member.cookie)).data),png);
+ assert.deepEqual(Buffer.from((await f.ok(`/admin/support/images/${id}`,admin.cookie)).data),png);
+ assert.equal((await f.req(`/support/images/${id}`,outsider.cookie)).status,404);
+ assert.equal((await f.req(`/admin/support/images/${id}`,outsider.cookie)).status,403);
+ const invalid=new FormData();
+ invalid.set('image',new Blob(['<svg/>'],{type:'image/png'}),'fake.png');
+ assert.equal((await f.req(thread,member.cookie,'POST',invalid)).status,400);
+ const reply=(await f.ok(`/admin/tickets/${ticket.id}/replies`,admin.cookie,'POST',{body:'Thanks for the screenshot.'})).data.message;
+ assert.equal(reply.body,'Thanks for the screenshot.');
 });

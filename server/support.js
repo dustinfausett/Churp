@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {rateLimit} from 'express-rate-limit';
+import multer from 'multer';
 import {keyVault} from './key-vault.js';
 
 const statuses=['open','needs_reply','in_progress','waiting_on_user','closed'];
@@ -46,6 +47,10 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
     );
     CREATE INDEX IF NOT EXISTS support_thread_history ON support_ticket_messages(ticket_id,id);
 
+    CREATE TABLE IF NOT EXISTS support_ticket_images(
+      message_id INTEGER PRIMARY KEY REFERENCES support_ticket_messages(id) ON DELETE CASCADE,
+      mime TEXT NOT NULL, contents TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS support_ticket_notes(
       id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
       agent_id TEXT NOT NULL, contents TEXT NOT NULL, created_at INTEGER NOT NULL
@@ -59,8 +64,31 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
   const all=(sql,...args)=>db.prepare(sql).all(...args);
   const run=(sql,...args)=>db.prepare(sql).run(...args);
   const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
+  if(!one("SELECT 1 FROM pragma_table_info('support_ticket_messages') WHERE name='legacy_signature'")){
+    transaction(()=>{
+      db.exec('ALTER TABLE support_ticket_messages ADD COLUMN legacy_signature INTEGER NOT NULL DEFAULT 0');
+      run("UPDATE support_ticket_messages SET legacy_signature=1 WHERE sender='support'");
+    });
+  }
   const vault=keyVault(dataDir,!!one('SELECT 1 FROM support_ticket_messages LIMIT 1')||!!one('SELECT 1 FROM support_ticket_notes LIMIT 1'));
   const limit=rateLimit({windowMs:15*60_000,limit:testing?1000:30,keyGenerator:req=>req.user.id});
+  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1,fields:3,fieldSize:16000}}).single('image');
+  const parseImage=(req,res,next)=>upload(req,res,error=>{
+    if(!error)return next();
+    res.status(400).json({error:error.code==='LIMIT_FILE_SIZE'?'Choose an image up to 5 MB.':'Choose one image to upload.'});
+  });
+  function image(req){
+    const buffer=req.file?.buffer;
+    if(!buffer)return null;
+    const ascii=(start,end)=>buffer.toString('ascii',start,end);
+    const png=buffer.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'));
+    const jpg=buffer.subarray(0,3).equals(Buffer.from('ffd8ff','hex'));
+    const gif=['GIF87a','GIF89a'].includes(ascii(0,6));
+    const webp=ascii(0,4)==='RIFF'&&ascii(8,12)==='WEBP';
+    const mime=png?'image/png':jpg?'image/jpeg':gif?'image/gif':webp?'image/webp':null;
+    if(!mime)fail(400,'Choose a PNG, JPEG, WebP, or GIF image.');
+    return {buffer,mime};
+  }
   const privateResponse=res=>res.set('Cache-Control','private, no-store');
   const platform=(req,res,next)=>{
     privateResponse(res);
@@ -89,15 +117,22 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
   function history(t,before){
     if(!t)return {ticket:null,messages:[],more:false};
     const cursor=/^\d{1,15}$/.test(before??'')?Number(before):Number.MAX_SAFE_INTEGER;
-    const rows=all('SELECT * FROM support_ticket_messages WHERE ticket_id=? AND id<? ORDER BY id DESC LIMIT 51',t.id,cursor);
-    return {ticket:t.id,ticketInfo:userView(t),more:rows.length>50,messages:rows.slice(0,50).reverse().map(m=>({
-      id:m.id,sender:m.sender,body:vault.open('support-message',m.message_id,m.contents),at:m.created_at,
-    }))};
+    const rows=all(`SELECT m.*,i.message_id AS image_id FROM support_ticket_messages m
+      LEFT JOIN support_ticket_images i ON i.message_id=m.id
+      WHERE m.ticket_id=? AND m.id<? ORDER BY m.id DESC LIMIT 51`,t.id,cursor);
+    return {ticket:t.id,ticketInfo:userView(t),more:rows.length>50,messages:rows.slice(0,50).reverse().map(m=>{
+      const plaintext=vault.open('support-message',m.message_id,m.contents);
+      const body=m.image_id&&plaintext===' '?'':plaintext;
+      return {id:m.id,sender:m.sender,body:m.legacy_signature?body.replace(/\n\n[^\n]+\nChurp Support$/,''):body,at:m.created_at,imageId:m.image_id??null};
+    })};
   }
-  function append(t,sender,actor,value){
+  function append(t,sender,actor,value,attachment=null){
     const messageId=randomUUID(),now=Date.now();
     const result=run(`INSERT INTO support_ticket_messages(message_id,ticket_id,sender,agent_id,contents,created_at)
-      VALUES (?,?,?,?,?,?)`,messageId,t.id,sender,sender==='support'?actor.id:null,vault.seal('support-message',messageId,value),now);
+      VALUES (?,?,?,?,?,?)`,messageId,t.id,sender,sender==='support'?actor.id:null,vault.seal('support-message',messageId,value||' '),now);
+    const id=Number(result.lastInsertRowid);
+    if(attachment)run('INSERT INTO support_ticket_images VALUES (?,?,?)',id,attachment.mime,
+      vault.seal('support-image',messageId,attachment.buffer.toString('base64')));
     let next=t.status;
     if(sender==='user'){
       if(t.status==='waiting_on_user')next='in_progress';
@@ -106,7 +141,7 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
     run('UPDATE support_tickets SET status=?,updated_at=?,version=version+1 WHERE id=?',next,now,t.id);
     event(t.id,actor.id,sender==='support'?'Support replied':'User replied');
     if(next!==t.status)event(t.id,actor.id,`Status changed to ${next.replaceAll('_',' ')}`);
-    return {id:Number(result.lastInsertRowid),sender,body:value,at:now};
+    return {id,sender,body:value,at:now,imageId:attachment?id:null};
   }
   const unreadSQL=`SELECT COUNT(*) AS count FROM support_ticket_messages m JOIN support_tickets t ON t.id=m.ticket_id
     WHERE t.user_id=? AND m.sender='support' AND m.id>t.user_read_through`;
@@ -120,13 +155,13 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
       trees:all(`SELECT c.id,c.name FROM communities c JOIN community_members m ON m.community_id=c.id
         WHERE m.user_id=? AND c.archived_at IS NULL ORDER BY c.name COLLATE NOCASE`,req.user.id)});
   });
-  app.post('/api/support/tickets',limit,(req,res)=>{
-    const subject=text(req.body.subject,'subject',120),message=text(req.body.body,'message',4000),treeId=req.body.treeId??null;
+  app.post('/api/support/tickets',limit,parseImage,(req,res)=>{
+    const attachment=image(req),subject=text(req.body.subject,'subject',120),message=messageBody(req,attachment),treeId=req.body.treeId??null;
     if(treeId!==null&&(!treeId||typeof treeId!=='string'||!one(`SELECT 1 FROM community_members m JOIN communities c ON c.id=m.community_id
         WHERE m.user_id=? AND c.id=? AND c.archived_at IS NULL`,req.user.id,treeId)))fail(400,'Choose one of your Trees.');
     const created=transaction(()=>{
       const t=openTicket(req.user.id,treeId,subject);
-      append(t,'user',req.user,message);
+      append(t,'user',req.user,message,attachment);
       return ticket(t.id);
     });
     refreshUser(req.user.id);
@@ -138,14 +173,18 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
       WHERE id=? AND EXISTS(SELECT 1 FROM support_ticket_messages WHERE ticket_id=? AND id=?)`,
       through,t.id,t.id,through).changes)refreshUser(t.user_id);
   }
+  function messageBody(req,attachment){
+    const value=req.body.body;
+    return attachment&&(value===undefined||typeof value==='string'&&!value.trim())?'':text(value,'message',4000);
+  }
   function userReply(req,res,t){
-    const message=text(req.body.body,'message',4000);
-    const result=transaction(()=>append(t??openTicket(req.user.id,null),'user',req.user,message));
+    const attachment=image(req),message=messageBody(req,attachment);
+    const result=transaction(()=>append(t??openTicket(req.user.id,null),'user',req.user,message,attachment));
     refreshUser(req.user.id);
     res.status(201).json({message:result});
   }
   app.get('/api/support/tickets/:id/messages',(req,res)=>{privateResponse(res);res.json(history(own(req.user.id,req.params.id),req.query.before));});
-  app.post('/api/support/tickets/:id/messages',limit,(req,res)=>userReply(req,res,own(req.user.id,req.params.id)));
+  app.post('/api/support/tickets/:id/messages',limit,parseImage,(req,res)=>userReply(req,res,own(req.user.id,req.params.id)));
   app.post('/api/support/tickets/:id/read',(req,res)=>{markRead(own(req.user.id,req.params.id),req.body.through);res.json({ok:true});});
 
   // Older app builds still use a single support conversation.
@@ -153,7 +192,7 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
   app.post('/api/support/conversation',limit,(req,res)=>res.json({ticket:(latest(req.user.id)||openTicket(req.user.id,null)).id}));
   app.get('/api/support/messages',(req,res)=>{privateResponse(res);res.json(history(latest(req.user.id),req.query.before));});
   app.post('/api/support/read',(req,res)=>{markRead(latest(req.user.id),req.body.through);res.json({ok:true});});
-  app.post('/api/support/messages',limit,(req,res)=>userReply(req,res,latest(req.user.id)));
+  app.post('/api/support/messages',limit,parseImage,(req,res)=>userReply(req,res,latest(req.user.id)));
 
   function adminHistory(req,res,user,tree){
     if(!user)fail(404,'This account is no longer available.');
@@ -161,10 +200,7 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
   }
   app.get('/api/admin/trees/:id/support',platform,(req,res)=>adminHistory(req,res,owner(req.params.id),req.params.id));
   app.get('/api/admin/users/:id/support',platform,(req,res)=>adminHistory(req,res,account(req.params.id)));
-  function reply(t,actor,value){
-    const first=actor.first_name||actor.name.trim().split(/\s+/)[0]||'';
-    return append(t,'support',actor,`${value}\n\n${[first,'Churp Support'].filter(Boolean).join('\n')}`);
-  }
+  function reply(t,actor,value){return append(t,'support',actor,value);}
   function deliver(t){
     refreshUser(t.user_id);
     notifySupport(t.user_id,t.id);
@@ -251,5 +287,16 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
     });
     res.status(201).json({ok:true});
   });
+  function readImage(req,res,admin){
+    privateResponse(res);
+    const item=one(`SELECT i.*,m.message_id AS vault_id FROM support_ticket_images i
+      JOIN support_ticket_messages m ON m.id=i.message_id JOIN support_tickets t ON t.id=m.ticket_id
+      WHERE i.message_id=? AND (?=1 OR t.user_id=?)`,req.params.id,admin?1:0,req.user.id);
+    if(!item)fail(404,'Image not found.');
+    res.set('X-Content-Type-Options','nosniff').type(item.mime)
+      .send(Buffer.from(vault.open('support-image',item.vault_id,item.contents),'base64'));
+  }
+  app.get('/api/support/images/:id',(req,res)=>readImage(req,res,false));
+  app.get('/api/admin/support/images/:id',platform,(req,res)=>readImage(req,res,true));
   return {unreadCount};
 }
