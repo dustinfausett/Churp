@@ -40,11 +40,12 @@ export default function ProfileSettings({user,trees=[],config,appearance,onClose
   useEffect(()=>{if(!section)return;content.current?.closest('.modal')?.scrollTo(0,0);content.current?.querySelector('.settings-back')?.focus();},[section]);
   return <Modal title={selected?.title || 'Your corner'} onClose={onClose}>
     <div ref={content} className={`profile-settings ${section ? 'settings-detail' : 'settings-home'}`}>
-      {section ? <><button type="button" className="text-button settings-back" onClick={()=>setSection(null)}><ArrowLeft size={17}/>Back to your settings</button>
-        {section==='reports' && <>
-          <button type="button" className="button" onClick={onMessageSupport}>Message support</button>
-          <SafetyReports/>
-        </>}
+      {section ? <>
+        <div className="settings-detail-toolbar">
+          <button type="button" className="text-button settings-back" onClick={()=>setSection(null)}><ArrowLeft size={17}/>Back to your settings</button>
+          {section==='reports'&&<button type="button" className="button primary settings-support-button" onClick={onMessageSupport}>Message support</button>}
+        </div>
+        {section==='reports'&&<SafetyReports/>}
         {section==='profile' && <ProfileScreen user={user} trees={trees} onSave={onSave} onDone={onClose} notify={notify}/>}
         {section==='pet' && <PetScreen user={user} onSave={onSave} onAccountUpdate={onAccountUpdate} onDone={onClose} notify={notify}/>}
         {section==='account' && <><div className="settings-account-id"><span>Signed in as</span><strong>@{user.username}</strong></div><UsernameSettings user={user} onAccountUpdate={onAccountUpdate}/><GoogleAccountSettings user={user} config={config} onAccountUpdate={onAccountUpdate}/><AccountSecuritySettings user={user} config={config} onAccountUpdate={onAccountUpdate}/>{user.reports?.platform_admin&&<BackupSettings/>}<DeleteAccountSettings config={config} onDeleted={onDeleted} initialOpen={initialAccountDeletion}/></>}
