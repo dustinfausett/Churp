@@ -7,7 +7,7 @@ const privateMessages = 'SELECT COUNT(*) AS value FROM private_messages WHERE cr
 const iso = values => values.map(time=>new Date(time).toISOString());
 const sevenDays = 7 * 86400000;
 
-export function installAdminOverview({app,db,isPlatformAdmin}) {
+export function installAdminOverview({app,db,isPlatformAdmin,sessionAge}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS admin_metrics_config (
       id INTEGER PRIMARY KEY CHECK(id=1), started_at INTEGER NOT NULL
@@ -48,7 +48,17 @@ export function installAdminOverview({app,db,isPlatformAdmin}) {
   const track=(range,fn)=>range[1]<=since ? null : fn([Math.max(range[0],since),range[1]]);
   const reportCount=range=>count('SELECT COUNT(*) AS value FROM safety_reports WHERE created_at>=? AND created_at<?',...range);
   const outcomeCount=(range,state)=>count('SELECT COUNT(*) AS value FROM admin_schedule_outcomes WHERE happened_at>=? AND happened_at<? AND state=?',...range,state);
-  const active=range=>track(range,r=>count('SELECT COUNT(DISTINCT user_id) AS value FROM admin_activity WHERE first_at>=? AND first_at<?',...r));
+  function active(range){
+    const tracked='SELECT user_id FROM admin_activity WHERE first_at>=? AND first_at<?';
+    if(range[0]>=since)return count(`SELECT COUNT(DISTINCT user_id) AS value FROM (${tracked})`,...range);
+    const end=Math.min(range[1],since), historic=iso([range[0],end]);
+    return count(`SELECT COUNT(*) AS value FROM (
+      ${tracked}
+      UNION SELECT user_id FROM messages WHERE created_at>=? AND created_at<?
+      UNION SELECT user_id FROM private_messages WHERE created_at>=? AND created_at<?
+      UNION SELECT user_id FROM sessions WHERE expires_at>=? AND expires_at<?
+    )`,...range,...historic,...historic,range[0]+sessionAge,end+sessionAge);
+  }
   const signups=range=>count(signup,...iso(range));
   const trees=range=>track(range,r=>count('SELECT COUNT(*) AS value FROM admin_tree_creations WHERE happened_at>=? AND happened_at<?',...r));
   const messages=range=>count(nestMessages,...iso(range))+count(privateMessages,...iso(range));
@@ -115,6 +125,13 @@ export function installAdminOverview({app,db,isPlatformAdmin}) {
       const comparable=!needsTracking||previous[0]>=since;
       return [key,{current:fn(current),previous:comparable?fn(previous):null}];
     }));
+    for(const key of ['active','trees']){
+      snapshots[key].partial=window(key).current[0]<since;
+    }
+    if(snapshots.trees.partial){
+      snapshots.trees.undated=count(`SELECT COUNT(*) AS value FROM communities c
+        WHERE NOT EXISTS(SELECT 1 FROM admin_tree_creations t WHERE t.tree_id=c.id)`);
+    }
     snapshots.messages.breakdown={
       nest:count(nestMessages,...iso(window('messages').current)),
       private:count(privateMessages,...iso(window('messages').current)),
