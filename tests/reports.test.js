@@ -83,3 +83,33 @@ test('reports retain only selected text after sender and Tree deletion, excludin
  await f.ok('/me/deletion',a,'DELETE',{confirmation:'DELETE',currentPassword:password});detail=(await f.ok(`/reports/${r.id}`,admin)).report;assert.equal(detail.body,'Text with private attachment');assert.equal(detail.sender,'Unknown');
  await f.ok(`/communities/${tree.id}`,owner,'DELETE',{confirm_name:tree.name});assert.equal(f.db.prepare('SELECT community_id FROM safety_reports WHERE id=?').get(r.id).community_id,null);assert.equal((await f.req(`/reports/${r.id}`,owner)).status,404);assert.equal((await f.ok(`/reports/${r.id}`,admin)).report.body,'Text with private attachment');assert.equal(f.db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
+
+test('closed reports go to the archive at Mountain midnight and authorized reviewers can reopen them',async t=>{
+ let now=Date.parse('2026-12-15T06:59:00Z');
+ const f=await fixture(t,{reportsNow:()=>now,reportsAutoArchive:false}),admin=await operator(f);
+ const sender=await f.actor('archive_report_sender'),reporter=await f.actor('archive_report_reader'),outsider=await f.actor('archive_report_other');
+ const chat=await f.chat(sender,reporter),ids=[];
+ for(const status of ['resolved','dismissed']){
+   const message=(await f.ok(`/private/conversations/${chat.id}/messages`,sender,'POST',await f.privateRequest(sender,chat.id,`Report for ${status}`))).id;
+   const report=await f.ok(`/reports/private/${message}`,reporter,'POST',await share(f,reporter,'private',message,{cid:chat.id}));
+   ids.push(report.id);
+   await f.ok(`/reports/${report.id}`,admin,'PATCH',{expected_version:0,status,note:'Keep this review note'});
+ }
+ assert.equal((await f.ok('/reports',admin)).queue.length,2);
+ assert.equal((await f.ok('/reports?view=archived',admin)).queue.length,0);
+ now=Date.parse('2026-12-15T07:00:00Z');
+ await f.restart();
+ assert.equal((await f.ok('/reports',admin)).queue.length,0);
+ assert.equal((await f.ok('/reports?view=archived',reporter)).mine.length,2);
+ assert.equal((await f.ok('/reports?view=archived',outsider)).queue.length,0);
+ const archived=(await f.ok('/reports?view=archived',admin)).queue;
+ assert.ok(archived.every(row=>row.archived_at===now));
+ for(const [index,status] of ['open','in_review'].entries()){
+   const detail=(await f.ok(`/reports/${ids[index]}`,admin)).report;
+   assert.equal(detail.review_note,'Keep this review note');
+   assert.equal((await f.req(`/reports/${detail.id}`,reporter,'PATCH',{status,expected_version:detail.version})).status,404);
+   await f.ok(`/reports/${detail.id}`,admin,'PATCH',{status,expected_version:detail.version,note:detail.review_note});
+ }
+ assert.equal((await f.ok('/reports?view=archived',admin)).queue.length,0);
+ assert.deepEqual((await f.ok('/reports',admin)).queue.map(row=>row.status).sort(),['in_review','open']);
+});

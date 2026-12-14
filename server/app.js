@@ -247,7 +247,8 @@ export function createApp(options = {}) {
   });
   const encryption = installEncryption({app,db,uploadDir,enabled:encryptionRequired,transaction,refresh,refreshUser,group,membership,visibleCircle,testing:options.testing});
   family=installFamily({app,db,encryption,transaction,refreshUser,publicUser,testing:options.testing,onApproved:(m,c)=>{privateMessages.saveApprovedContacts(c);run("UPDATE scheduled_parts SET receipt=json_set(receipt,'$.status','stored') WHERE json_extract(receipt,'$.channel')='private' AND json_extract(receipt,'$.status')='pending_approval' AND json_extract(receipt,'$.id')=?",m.id);notifyDevice(m.user_id===c.user_low?c.user_high:c.user_low,{title:'New private message on Churp',body:'You have a private message.',url:`/?conversation=${c.id}`},null,{channel:'private',messageId:m.id});}});
-  reports=installReports({app,db,dataDir,encryption,encryptionRequired,family,visibleCircle,joined,transaction,refresh,refreshUser});
+  reports=installReports({app,db,dataDir,encryption,encryptionRequired,family,visibleCircle,joined,transaction,refresh,refreshUser,
+    now:options.testing&&options.reportsNow?options.reportsNow:Date.now,autoArchive:!(options.testing&&options.reportsAutoArchive===false)});
   accountSecurity.adminPasswordReset(reports.isPlatform);
   const support=installSupport({app,db,dataDir,isPlatformAdmin:reports.isPlatform,family,refreshUser,transaction,testing:options.testing,
     notifySupport:id=>notifyDevice(id,{title:'Churp Support',body:'You have a new support message.',url:'/?conversation=support'})});
@@ -1024,5 +1025,5 @@ export function createApp(options = {}) {
     app.use(express.static(resolve('dist'), { setHeaders: (res, path) => { if (path.endsWith('/index.html') || path.endsWith('/sw.js') || path.endsWith('/push-preview.js')) res.setHeader('Cache-Control','no-store'); } }));
     app.get('/{*path}', (req, res) => { res.setHeader('Cache-Control','no-store'); res.sendFile(resolve('dist/index.html')); });
   }
-  return { app, db, sms, phoneDrafts, scheduling, calendars, push, close: () => { calendars.close(); nativePush.close();accountDeletion.close();phoneDrafts.close();push.close();scheduling.close();sms.close(); for (const set of streams.values()) for (const res of set) res.end(); db.close(); } };
+  return { app, db, sms, phoneDrafts, scheduling, calendars, push, close: () => { reports.close();calendars.close(); nativePush.close();accountDeletion.close();phoneDrafts.close();push.close();scheduling.close();sms.close(); for (const set of streams.values()) for (const res of set) res.end(); db.close(); } };
 }
