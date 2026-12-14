@@ -13,14 +13,15 @@ export function accountDisplayName(user){
   return user.display_name||[user.first_name,age!==null&&age>=18?user.last_name:null].filter(Boolean).join(' ');
 }
 
-export function profileNames(user,body,{registration=false}={}){
+export function profileNames(user,body,{registration=false,requireFullName=false}={}){
   const modern=['first_name','last_name','display_name'].some(key=>Object.hasOwn(body,key));
   const next={...user};
   if(modern){
     for(const [key,label] of [['first_name','First name'],['last_name','Last name'],['display_name','Display name']]){
       if(Object.hasOwn(body,key))next[key]=field(body[key],label);
     }
-    if(!next.first_name&&(registration||user.first_name))throw Object.assign(new Error('Enter a first name.'),{status:400});
+    if(!next.first_name&&(registration||requireFullName||user.first_name))throw Object.assign(new Error('Enter a first name.'),{status:400});
+    if(!next.last_name&&(registration||requireFullName||user.last_name))throw Object.assign(new Error('Enter a last name.'),{status:400});
   }else if(Object.hasOwn(body,'name')||registration){
     next.display_name=field(body.name,'Display name');
     if(!next.display_name)throw Object.assign(new Error('Enter a display name.'),{status:400});

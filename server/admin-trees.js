@@ -4,7 +4,7 @@ import {historyPeriods,periods,reportingWindow} from './admin-periods.js';
 const activityKinds="'chat','poll','poll_vote','rsvp','rsvp_response','assignments','document','sheet'";
 const iso=time=>new Date(time).toISOString();
 const fields={
-  name:'text',owner:'text',created:'date',members:'number',active:'number',
+  name:'text',ownerFirst:'text',ownerLast:'text',created:'date',members:'number',active:'number',
   participation:'number',messages:'number',lastActivity:'date',branches:'number',
   nests:'number',activeNests:'number',
 };
@@ -60,7 +60,7 @@ export function installAdminTrees({app,db,isPlatformAdmin,transaction,refresh}){
       WHERE m.created_at>=? AND m.created_at<? AND m.deleted=0 AND m.message_kind IN (${activityKinds})
       GROUP BY g.community_id
     ), counts AS (
-      SELECT c.id,c.name,u.name AS owner,u.username AS ownerUsername,u.id AS ownerId,
+      SELECT c.id,c.name,u.first_name AS ownerFirst,u.last_name AS ownerLast,u.username AS ownerUsername,u.id AS ownerId,
         CASE WHEN u.deleted_at IS NULL THEN 1 ELSE 0 END AS ownerAvailable,
         date(t.happened_at/1000,'unixepoch') AS created,
         (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id=c.id) AS members,
@@ -103,7 +103,7 @@ export function installAdminTrees({app,db,isPlatformAdmin,transaction,refresh}){
     res.json({archived:true});
   });
   app.get('/api/admin/trees/:id/statistics',admin,(req,res)=>{
-    const row=db.prepare(`SELECT c.id,c.name,c.description,u.name AS owner,c.archived_at AS archivedAt,
+    const row=db.prepare(`SELECT c.id,c.name,c.description,u.first_name AS ownerFirst,u.last_name AS ownerLast,u.username AS ownerUsername,c.archived_at AS archivedAt,
       t.happened_at AS createdAt,(SELECT COUNT(*) FROM community_members WHERE community_id=c.id) AS members,
       (SELECT COUNT(*) FROM subcommunities WHERE community_id=c.id) AS branches,
       (SELECT COUNT(*) FROM groups WHERE community_id=c.id) AS nests

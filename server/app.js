@@ -241,7 +241,7 @@ export function createApp(options = {}) {
   // Nest membership updates emit their own refresh only when preferences or read state change.
   app.use('/api',(req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&! /\/(?:read|presence|activity)$/.test(req.path)&&!/^\/(?:groups\/[^/]+\/membership|nest-history\/[^/]+)$/.test(req.path))res.once('finish',()=>{if(res.statusCode<400)refreshUser(req.user.id);});next();});
   app.use('/api',(req,res,next)=>{
-    const setup=req.path==='/native-push/subscribe'&&req.method==='DELETE'||req.path==='/me'||/^\/me\/deletion(?:\/|$)/.test(req.path)||req.path==='/badges'||req.path==='/events'||req.path==='/sync'||/^\/family(?:\/|$)/.test(req.path)||(/^\/e2ee\//.test(req.path)&&!/^\/e2ee\/(?:uploads|legacy)(?:\/|$)/.test(req.path));
+    const setup=req.path==='/me/account-name'||req.path==='/native-push/subscribe'&&req.method==='DELETE'||req.path==='/me'||/^\/me\/deletion(?:\/|$)/.test(req.path)||req.path==='/badges'||req.path==='/events'||req.path==='/sync'||/^\/family(?:\/|$)/.test(req.path)||(/^\/e2ee\//.test(req.path)&&!/^\/e2ee\/(?:uploads|legacy)(?:\/|$)/.test(req.path));
     if(setup)return next();
     try{family.requireReady(req.user.id);next();}catch(e){next(e);}
   });
@@ -337,6 +337,17 @@ export function createApp(options = {}) {
   });
 
   app.get('/api/me', (req,res)=>res.json({user:publicUser(req.user)}));
+  app.patch('/api/me/account-name',(req,res)=>{
+    const u=req.user;
+    const priorDisplay=u.display_name??(!u.first_name?u.name:null);
+    const names=profileNames(u,{
+      first_name:req.body.first_name,last_name:req.body.last_name,display_name:priorDisplay??'',
+    },{requireFullName:true});
+    run('UPDATE users SET first_name=?,last_name=?,display_name=?,name=? WHERE id=?',
+      names.first_name,names.last_name,names.display_name,names.name,u.id);
+    refresh();
+    res.json({user:publicUser(one('SELECT * FROM users WHERE id=?',u.id))});
+  });
   accountDeletion.installAdminDeletion(reports.isPlatform);
   app.patch('/api/admin/users/:id/profile',(req,res)=>{
     if(!reports.isPlatform(req.user.id))fail(403,'Churp platform admin access is required.');

@@ -5,12 +5,12 @@ import {Modal} from './components';
 import {api,patch,post} from './api';
 
 const columns=[
-  ['name','Display name'],['username','Username'],['status','Account status',['Active','Deleted']],
+  ['first_name','First Name'],['last_name','Last Name'],['username','Username'],['status','Account status',['Active','Deleted']],
   ['signup','Signed up','date'],['lastActive','Last active','activity'],['treesJoined','Trees joined','joined'],
   ['email','Recovery email'],['access','Admin rights',['Platform admin','Standard user']],['treesOwned','Trees owned','count'],['recovery','Recovery email status',['Verified','Unverified','None']],
   ['signIn','Sign-in methods',['Password','Google','Password and Google','None']],
   ['ageGroup','Age group',['Adult','Minor','Unknown']],['parentLink','Parent link',['Linked','Pending','Unlinked']],
-  ['first_name','First name'],['last_name','Last name'],['id','User ID'],
+  ['id','User ID'],
 ];
 const count=new Intl.NumberFormat('en-US');
 const format=value=>typeof value==='number'?count.format(value):value??'—';
@@ -47,9 +47,9 @@ function EditableCell({user,field,onSave}){
     finally{saving.current=false;setBusy(false);}
   }
   return <div className="admin-editable-cell">
-    <button ref={trigger} type="button" className="admin-edit-cell-trigger" aria-label={`Edit ${label} for ${user.name}`}
+    <button ref={trigger} type="button" className={`admin-edit-cell-trigger${email&&user.emailPending?' admin-email-pending':''}`} aria-label={`Edit ${label} for ${user.name}`}
       hidden={editing} onClick={()=>{setValue(user[field]??'');setError(null);setEditing(true);}}>
-      {format(user[field])}{email&&user.emailPending&&<small> · Pending verification</small>}
+      {format(user[field])}
     </button>
     {editing&&<div className="admin-cell-edit">
       <input autoFocus type={email?'email':'text'} required={field!=='last_name'} maxLength={email?254:80} aria-label={label}
@@ -211,7 +211,7 @@ function ActiveUsers({onArchive}){
     },200);
     return()=>{current=false;clearTimeout(timer);};
   },[search,refresh]);
-  const visible=columns.filter(([key],i)=>i<8||optional.includes(key));
+  const visible=columns.filter(([key],i)=>i<9||optional.includes(key));
   const change=(key,value)=>{if(key==='id')clearUserLink();setPage(1);setFields(previous=>({...previous,[key]:value}));};
   const sort=key=>{setPage(1);setOrder(previous=>({sort:key,direction:previous.sort===key&&previous.direction==='asc'?'desc':'asc'}));};
   const pages=result?Math.max(1,Math.ceil(result.total/result.size)):1;
@@ -224,7 +224,7 @@ function ActiveUsers({onArchive}){
       <div className="admin-users-tools">
         <strong role="status">{loading?'Updating users…':error?'User total unavailable':result?`${count.format(result.total)} matching ${result.total===1?'user':'users'}`:''}</strong>
         <button type="button" onClick={()=>{clearUserLink();setFields({});setPage(1);}}>Clear searches</button>
-        <details><summary>Columns</summary><div>{columns.slice(8).map(([key,name])=><label key={key}>
+        <details><summary>Columns</summary><div>{columns.slice(9).map(([key,name])=><label key={key}>
           <input type="checkbox" checked={optional.includes(key)} onChange={e=>{
             const checked=e.target.checked;
             setOptional(current=>checked?[...current,key]:current.filter(item=>item!==key));
@@ -244,7 +244,7 @@ function ActiveUsers({onArchive}){
             {visible.map(([key])=><td key={key}>{key==='treesJoined'?<button type="button" className="admin-tree-member-count" aria-label={`View Trees joined by ${user.name}`} onClick={()=>setTreesUser(user)}>{format(user[key])}</button>:
               key==='access'?<AdminRightsCell user={user} onSave={saved}/>:user.status==='Active'&&user.access!=='Platform admin'&&
               (key==='name'||key==='first_name'||key==='last_name'||key==='username'||(key==='email'&&(!user.email||user.emailPending)))
-              ?<EditableCell user={user} field={key} onSave={saved}/>:format(user[key])}</td>)}
+              ?<EditableCell user={user} field={key} onSave={saved}/>:key==='email'&&user.email?<span className={user.emailPending?'admin-email-pending':'admin-email-verified'}>{user.email}</span>:format(user[key])}</td>)}
             <td>{user.status==='Active'&&<UserOptions user={user} open={menu===user.id}
               onToggle={()=>setMenu(menu===user.id?null:user.id)} onClose={()=>setMenu(null)}
               onSupport={()=>{setSupportUser(user);setMenu(null);}}
@@ -261,6 +261,7 @@ function ActiveUsers({onArchive}){
         </div>}
       </>}
     </section>
+    <p className="admin-note"><span className="admin-email-pending">Dark red</span> email addresses are pending verification.</p>
     <div><button className="admin-archive-button" type="button" onClick={onArchive}>Archived</button></div>
     {treesUser&&<JoinedTrees user={treesUser} onClose={()=>setTreesUser(null)}/>}
     {supportUser&&<OwnerSupport viaUser tree={{id:supportUser.id,ownerId:supportUser.id,owner:supportUser.name}}

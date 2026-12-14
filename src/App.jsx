@@ -1,3 +1,4 @@
+import AccountNameSetup,{needsAccountName} from './AccountNameSetup';
 import {useAppearance} from './appearance';
 import Calendar from './Calendar';
 import {disableNativePush} from './native/push';
@@ -191,6 +192,7 @@ export default function App() {
   if (!user && error) return <div className="boot-screen"><Logo /><p className="error-banner">{error}</p><button className="button primary" onClick={boot}>Try again</button></div>;
   if(accountAction)return <AccountLink action={accountAction} onDone={async reset=>{setAccountAction(null);if(reset)setUser(null);await boot();}}/>;
   if (!user) return <Auth config={config} onLogin={(u,notice) => { if(notice)notify(notice);setUser(u); setView({ cid: u.last_community_id, gid: null }); }} />;
+  if(needsAccountName(user))return <AccountNameSetup key={user.id} user={user} onSaved={updated=>{setUser(updated);void reload();}} onLogout={logout}/>;
   if(modal?.kind==='delete-account')return <main className="encryption-gate"><Logo/><DeleteAccountDialog config={config} onDeleted={accountDeleted} onClose={()=>setModal(null)}/></main>;
   return <EncryptionGate key={user.id} user={user} required={!!config.encryptionRequired} onLogout={logout} onDeleteAccount={()=>setModal({kind:'delete-account'})}><FamilyGate user={user} onUser={setUser} onLogout={logout} onDeleteAccount={()=>setModal({kind:'delete-account'})}><NestHistorySync version={version}/><div className={`app phase-one ${keyboard.composing&&!modal?'keyboard-open':''} ${user.pet_animations===false?'pet-motion-off':''} ${tab==='tree'&&group ? 'showing-chat' : ''} ${journey ? 'bird-in-transit' : ''}`} style={{'--nest-entry-duration':`${NEST_MOTION.slide}ms`,'--keyboard-viewport-height':`${keyboard.height}px`,'--keyboard-top':`${keyboard.top}px`}}>
     <Reporting notify={notify}/><DeviceNotifications user={user} config={config}/>

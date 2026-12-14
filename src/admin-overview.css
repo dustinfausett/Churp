@@ -162,3 +162,6 @@
 
 .admin-tree-member-count { text-decoration:underline; text-underline-offset:2px; }
 .admin-tree-member-table a { text-decoration:underline; text-underline-offset:2px; }
+
+.admin-users-table .admin-email-pending,.admin-email-pending { color:#8b2525; }
+.admin-users-table .admin-email-verified { color:#171717; }

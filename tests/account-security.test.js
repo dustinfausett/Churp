@@ -264,3 +264,18 @@ test('Edit Contact opens the viewer’s contact and birthdays are entered privat
  assert.equal((await f.ok(edit,a.cookie,'PATCH',{name:'Updated contact'})).data.contact.birthday,'2000-02-29');
  assert.equal((await f.ok(edit,a.cookie,'PATCH',{birthday:null})).data.contact.birthday,null);
 });
+
+test('legacy accounts can complete missing names and preserve their display name',async t=>{
+ const f=await fixture(t,false),legacy=await f.register('legacy_name_prompt');
+ assert.equal(legacy.data.user.first_name,null);
+ assert.equal(legacy.data.user.last_name,null);
+ assert.equal((await f.req('/me/account-name',legacy.cookie,'PATCH',{first_name:'Legacy',last_name:' '})).status,400);
+ const update=(await f.ok('/me/account-name',legacy.cookie,'PATCH',{first_name:'Legacy',last_name:'Person'})).data.user;
+ assert.equal(update.first_name,'Legacy');
+ assert.equal(update.last_name,'Person');
+ assert.equal(update.name,'legacy_name_prompt');
+ assert.equal((await f.req('/me',legacy.cookie,'PATCH',{last_name:''})).status,400);
+ const loggedIn=(await f.ok('/auth/login',null,'POST',{username:'legacy_name_prompt',password:'Initial account password!'})).data.user;
+ assert.equal(loggedIn.first_name,'Legacy');
+ assert.equal(loggedIn.last_name,'Person');
+});

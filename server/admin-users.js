@@ -53,7 +53,7 @@ export function installAdminUsers({app, db, isPlatformAdmin}) {
   app.get('/api/admin/access',(req,res)=>{
     res.set('Cache-Control','private, no-store');
     if(!isPlatformAdmin(req.user.id))return res.status(403).json({error:'Churp platform admin access is required.'});
-    res.json({ok:true});
+    res.json({ok:true,first_name:req.user.first_name,last_name:req.user.last_name});
   });
   app.patch('/api/admin/users/:id/admin-rights',(req,res)=>{
     if(!isPlatformAdmin(req.user.id))return res.status(403).json({error:'Churp platform admin access is required.'});

@@ -39,7 +39,7 @@ async function accountSettings(page) {
 for (const custody of ['managed', 'self-managed']) test(`an existing ${custody} account connects Google and signs back into the same encrypted Nest`, async ({ browser }, info) => {
   const f = await fixture(browser, info), { page, context } = f;
   try {
-    const registered = await context.request.post('/api/auth/register', { data: { username: 'google_browser_owner', name: 'Original member', password, birth_date: '1990-01-01' } });
+    const registered = await context.request.post('/api/auth/register', { data: { username: 'google_browser_owner', first_name:'Original', last_name:'Member', display_name:'Original member', password, birth_date: '1990-01-01' } });
     const user = (await registered.json()).user;
     const tree = (await (await context.request.post('/api/communities', { data: { name: 'Original Google Tree' } })).json()).community;
     const nest = (await (await context.request.post(`/api/communities/${tree.id}/circles`, { data: { name: 'History Nest' } })).json()).group;
