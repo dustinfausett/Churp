@@ -147,3 +147,16 @@
 .admin-rights-error { max-width:190px; white-space:normal; }
 .admin-user-help .admin-temporary-password { margin-top:8px; }
 .admin-temporary-password button { margin:4px 0; }
+
+.admin-tree-charts,.admin-tree-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.admin-tree-details { margin:10px 0; }
+.admin-tree-details div { padding:6px 9px; border:1px solid #d8dfcf; border-radius:8px; }
+.admin-tree-details dd { margin:2px 0 0; font-weight:700; }
+.admin-tree-modal { --admin-border:#d8dfcf; --admin-sheet:#fffdf6; --admin-muted:#58654b; }
+.admin-tree-options .admin-row-actions { display:grid; gap:4px; margin-top:4px; }
+.admin-owner-history { max-height:250px; overflow:auto; display:grid; gap:8px; margin:10px 0; }
+.admin-owner-history > div { background:#eef1e5; border-radius:8px; padding:8px; }
+.admin-owner-history p { white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0 0; }
+.admin-tree-compose label { display:grid; gap:4px; margin-bottom:8px; }
+.admin-tree-compose textarea { resize:vertical; }
+@media(max-width:580px) { .admin-tree-charts { grid-template-columns:1fr; } }

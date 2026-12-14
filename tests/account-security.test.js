@@ -166,3 +166,36 @@ test('yearly Overview recovers historical activity and reports undated Trees sep
    assert.deepEqual(result.cards.trees,{current:1,previous:null,partial:true,undated:1});
  }finally{clock.mock.restore();}
 });
+
+test('admin Tree stats and support share one authorized ticket with its owner',async t=>{
+ const f=await fixture(t),operator=await f.register('trees_support_operator'),owner=await f.register('trees_support_owner'),other=await f.register('trees_support_other');
+ const db=f.runtime.db,ownerId=owner.data.user.id;
+ for(const actor of [operator,other])db.prepare('INSERT INTO report_reviewers VALUES (?)').run(actor.data.user.id);
+ db.prepare("UPDATE users SET name='Dustin Support' WHERE id=?").run(operator.data.user.id);
+ db.prepare("INSERT INTO communities(id,name,owner_id) VALUES ('support-tree','Support Tree',?)").run(ownerId);
+ db.prepare("INSERT INTO community_members VALUES ('support-tree',?,'owner')").run(ownerId);
+ db.prepare("INSERT INTO groups(id,community_id,name) VALUES ('support-nest','support-tree','Announcements')").run();
+ db.prepare("INSERT INTO messages(group_id,user_id,body) VALUES ('support-nest',?,'Existing message')").run(ownerId);
+ assert.equal((await f.req('/admin/trees',owner.cookie)).status,403);
+ const stats=await f.ok('/admin/trees?period=year&name=Support',operator.cookie);
+ assert.equal(stats.data.total,1);
+ assert.equal(stats.data.rows[0].participation,100);
+ assert.equal(stats.data.rows[0].messages,1);
+ assert.equal((await f.ok('/admin/trees/support-tree/statistics?period=day',operator.cookie)).data.series.at(-1).activeNests,1);
+ const path='/admin/trees/support-tree/support';
+ assert.equal((await f.req(path,owner.cookie,'POST',{ownerId,body:'Denied'})).status,403);
+ await f.ok(path,operator.cookie,'POST',{ownerId,body:'Can we help?'});
+ assert.equal((await f.ok('/support/conversation',owner.cookie)).data.unread,1);
+ const history=(await f.ok('/support/messages',owner.cookie)).data;
+ assert.equal(history.messages[0].body,'Can we help?\n\nDustin\nChurp Support');
+ assert.equal((await f.ok('/support/messages',other.cookie)).data.messages.length,0);
+ assert.equal((await f.ok('/support/conversation',owner.cookie,'POST',{})).data.ticket,history.ticket);
+ await f.ok('/support/read',owner.cookie,'POST',{through:history.messages[0].id});
+ assert.equal((await f.ok('/support/conversation',owner.cookie)).data.unread,0);
+ await f.ok('/support/messages',owner.cookie,'POST',{body:'Yes, please.'});
+ const shared=(await f.ok(`/admin/users/${ownerId}/support`,other.cookie)).data;
+ assert.equal(shared.ticket,history.ticket);
+ assert.equal(shared.messages.at(-1).body,'Yes, please.');
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM support_tickets').get().n,1);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM support_ticket_messages WHERE contents LIKE '%Yes, please.%'").get().n,0);
+});

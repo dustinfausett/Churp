@@ -1,3 +1,5 @@
+import SupportConversation,{supportConversationId} from './SupportConversation';
+import './support-conversation.css';
 import ChatImage from './ChatImage';
 import useConversationHistory from './useConversationHistory';
 import { ComposerTools, ConversationHeader } from './ConversationControls';
@@ -23,6 +25,8 @@ import UnreadEgg from './UnreadEgg';
 import PhoneDrafts from './PhoneDrafts';
 import ComposeMessage from './ComposeMessage';
 export default function PrivateMessages({user,version,conversationId,onConversation,compose,onCompose,notify}){
+ const [support,setSupport]=useState(null);
+ const supportSelected=conversationId===supportConversationId;
  const [readReceipt,setReadReceipt]=useState(null);
  const [loadedConversation,setLoadedConversation]=useState(null);
  const decryptedPage=useRef(new Map());
@@ -33,11 +37,13 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  const latest = messages.at(-1);
  const {viewport, history: historyContent, scrollHandlers, jumpToLatest, preservePositionOnPrepend} =
    useConversationHistory(channel === 'churp' ? conversationId : null, latest?.id, latest?.user_id === user.id);
+ const refreshSupport=()=>api('/support/conversation').then(setSupport).catch(()=>{});
+ useEffect(()=>{void refreshSupport();},[version,conversationId]);
  const refresh=()=>setRevision(n=>n+1),current=list.find(c=>c.id===conversationId);
  useEffect(()=>{let active=true;api('/private/conversations').then(r=>{if(active)setList(r.conversations);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[version,revision,conversationId]);
  useEffect(()=>{decryptedPage.current.clear();setLoadedConversation(null);setMessages([]);setMore(false);setReadReceipt(null);setEditing(null);setSharedOpen(false);setFiles([]);setBody('');setRetry(null);setError('');},[conversationId]);
  useEffect(()=>{
-   if(!conversationId||!enabled)return;
+   if(!conversationId||supportSelected||!enabled)return;
    let active=true;
    (async()=>{
      try{
@@ -97,14 +103,18 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  function conversationRow(c){return <PrivateConversationRow key={c.id} conversation={c} selected={c.id===conversationId} onOpen={onConversation} onOptions={setOptions} onUnread={c=>changeRead(c,true)}/>;}
 
  async function deleteMessage(m){await api(`/private/messages/${m.id}`,{method:'DELETE'});refresh();}
- if(channel==='phone')return <PhoneDrafts version={version} initialId={phoneDraftId} onOpened={()=>setPhoneDraftId(null)} onBack={()=>setChannel('churp')} onNew={()=>{setChannel('churp');onCompose({kind:'individual',phone:true});}}/>;
+ if(channel==='phone'&&!supportSelected)return <PhoneDrafts version={version} initialId={phoneDraftId} onOpened={()=>setPhoneDraftId(null)} onBack={()=>setChannel('churp')} onNew={()=>{setChannel('churp');onCompose({kind:'individual',phone:true});}}/>;
  return <ReactionsProvider key={conversationId||'none'} channel="private" messages={messages} user={user} version={`${version}:${revision}`} canReact={!!enabled&&!blocked&&!current?.inactive&&!current?.parent_blocked&&!current?.approval_required}><div className={`private-page ${conversationId?'private-open':''}`}>
  <section className="private-list"><div className="personal-heading"><div><span className="eyebrow">JUST BETWEEN YOU</span><h1>Messages</h1><p>Private, one-to-one conversations.</p>{!user.family?.protected&&<button className="text-button" aria-label="Phone drafts" onClick={()=>{setPhoneDraftId(null);setChannel('phone');}}>Phone drafts</button>}</div><NavigationArt kind="messages"/></div>
  <button type="button" className={`private-row private-self-notes ${selfChat?.id===conversationId?'selected':''}`} aria-label="Open Notes to self" onClick={async()=>{if(selfChat)onConversation(selfChat.id);else try{await start({self:true});}catch{}}}><Avatar name={user.name} id={user.avatar_id} portrait={user.avatar_style!=='photo'?user.avatar_choice:undefined}/><span className="private-row-copy"><strong>Notes to self</strong><small>{user.family?.protected?'Notes and reminders · parent-supervised':'Your notes, uploads and reminders'}</small></span>{!!selfChat?.unread&&<span className="private-count">{selfChat.unread}</span>}</button>
  <button className="button primary private-compose" onClick={()=>onCompose({kind:'menu'})}><Plus size={18}/>Compose</button>
  <section className="private-chat-section" aria-label="Pinned conversations"><h2><Pin size={14}/>Pinned</h2>{pinned.map(conversationRow)}{!pinned.length&&<p className="small-text muted private-pin-hint">Pin a chat from its options to keep it here.</p>}</section>
- <section className="private-chat-section" aria-label="Other conversations"><h2>Conversations</h2>{unpinned.map(conversationRow)}{!others.length&&<div className="personal-empty"><NavigationArt kind="messages"/><p>Your private conversations will appear here.</p></div>}</section></section>
- {conversationId&&<section className="private-chat">
+ <section className="private-chat-section" aria-label="Other conversations"><h2>Conversations</h2>{support?.exists&&<button type="button" className="support-list-row" aria-current={supportSelected?'page':undefined}
+   onClick={()=>onConversation(supportConversationId)}><strong>Churp Support</strong>
+   {support.unread>0&&<small>{support.unread} unread</small>}</button>}
+   {unpinned.map(conversationRow)}{!others.length&&!support?.exists&&<div className="personal-empty"><NavigationArt kind="messages"/><p>Your private conversations will appear here.</p></div>}</section></section>
+ {supportSelected&&<SupportConversation version={version} onBack={()=>onConversation(null)} onRead={refreshSupport}/>}
+ {conversationId&&!supportSelected&&<section className="private-chat">
  <ConversationHeader key={conversationId} name={current?.user_low===current?.user_high&&current?'Notes to self':current?.name||'Private conversation'}
    backLabel="Back to private conversations" onBack={()=>onConversation(null)} sharedItems={<button type="button" className="chat-landing-nest" aria-label="Open shared items" onClick={()=>setSharedOpen(true)}><span className="landing-nest-scene"><Bird className="resident-bird" birdId={user.bird_id}/><LandingNest/></span></button>}>
    {close => <div className="chat-header-actions">

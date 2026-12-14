@@ -1,3 +1,5 @@
+import {installSupport} from './support.js';
+import {installAdminTrees} from './admin-trees.js';
 import {installAdminOverview} from './admin-overview.js';
 import { nestAudience } from './nest-history.js';
 import { installCalendars, verifyCalendarVault } from './calendars.js';
@@ -244,6 +246,9 @@ export function createApp(options = {}) {
   family=installFamily({app,db,encryption,transaction,refreshUser,publicUser,testing:options.testing,onApproved:(m,c)=>{run("UPDATE scheduled_parts SET receipt=json_set(receipt,'$.status','stored') WHERE json_extract(receipt,'$.channel')='private' AND json_extract(receipt,'$.status')='pending_approval' AND json_extract(receipt,'$.id')=?",m.id);notifyDevice(m.user_id===c.user_low?c.user_high:c.user_low,{title:'New private message on Churp',body:'You have a private message.',url:`/?conversation=${c.id}`},null,{channel:'private',messageId:m.id});}});
   reports=installReports({app,db,dataDir,encryption,encryptionRequired,family,visibleCircle,joined,transaction,refresh,refreshUser});
   accountSecurity.adminPasswordReset(reports.isPlatform);
+  const support=installSupport({app,db,dataDir,isPlatformAdmin:reports.isPlatform,family,refreshUser,transaction,testing:options.testing,
+    notifySupport:id=>notifyDevice(id,{title:'Churp Support',body:'You have a new support message.',url:'/?conversation=support'})});
+  installAdminTrees({app,db,isPlatformAdmin:reports.isPlatform});
   const adminOverview=installAdminOverview({app,db,isPlatformAdmin:reports.isPlatform,sessionAge:SESSION_AGE});
   app.use('/api',(req,res,next)=>{
     const meaningful=req.method==='POST'&&/^\/(?:communities|invitations\/accept|groups\/[^/]+\/(?:join|messages)|private\/conversations\/[^/]+\/messages|messages\/[^/]+\/(?:poll\/vote|rsvp\/respond))$/.test(req.path);
@@ -258,7 +263,7 @@ export function createApp(options = {}) {
   app.post('/api/backups/run',rateLimit({windowMs:3600000,limit:4,keyGenerator:req=>req.user.id,message:{error:'Please wait before starting another backup.'}}),(req,res)=>{if(!reports.isPlatform(req.user.id))fail(404,'Backup settings not found.');try{if(!app.locals.backups)fail(409,'Off-site backups are not configured.');res.status(202).json(app.locals.backups.run());}catch(error){if(!error.status)error.status=409;throw error;}});
   const accountDeletion=installAccountDeletion({app,db,uploadDir,transaction,family,refresh,endSessions:id=>{for(const stream of streams.get(id)||[])stream.end();},googleClientId,googleVerifyToken:options.googleVerifyToken,testing:options.testing});
   app.get('/api/sync',(req,res)=>res.json({version:`${syncEpoch}:${globalSyncRevision}:${syncRevisions.get(req.user.id)||0}`}));
-  const badges=createBadges({db,family,encryptionRequired,smsUnread:uid=>sms.unread(uid)});
+  const badges=createBadges({db,family,encryptionRequired,smsUnread:uid=>sms.unread(uid),supportUnread:support.unreadCount});
   app.get('/api/badges',(req,res)=>{res.set('Cache-Control','no-store');res.json(badges.snapshot(req.user.id));});
   function pushEligible(uid,source){
     if(!family.ready(uid))return false;

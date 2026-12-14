@@ -1,4 +1,5 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
+import {OwnerSupport} from './AdminTrees';
 import {createPortal} from 'react-dom';
 import {api,patch,post} from './api';
 
@@ -65,7 +66,7 @@ function EditableCell({user,field,onSave}){
   </div>;
 }
 
-function UserOptions({user,open,onToggle,onClose,onReset,onDelete,archived=false}){
+function UserOptions({user,open,onToggle,onClose,onReset,onDelete,onSupport,archived=false}){
   const trigger=useRef(null),popup=useRef(null),id=useId();
   const [position,setPosition]=useState(null);
   function toggle(){
@@ -104,6 +105,7 @@ function UserOptions({user,open,onToggle,onClose,onReset,onDelete,archived=false
       style={{left:position.left,top:position.above?position.aboveTop:position.top,transform:position.above?'translateY(-100%)':undefined}}
       onBlur={event=>{if(event.relatedTarget&&!popup.current?.contains(event.relatedTarget)&&event.relatedTarget!==trigger.current)onClose();}}>
       {!archived&&<button type="button" onClick={onReset}>Password Reset</button>}
+      {!archived&&<button type="button" onClick={onSupport}>Support conversation</button>}
       {(archived||user.access!=='Platform admin')&&<button type="button" onClick={onDelete}>{archived?'Delete Forever':'Delete Account'}</button>}
     </div>,document.body)}
   </>;
@@ -208,6 +210,7 @@ function ActiveUsers({onArchive}){
   const [order,setOrder]=useState({sort:'signup',direction:'desc'}),[optional,setOptional]=useState([]);
   const [result,setResult]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(true);
   const [help,setHelp]=useState(null),[deletion,setDeletion]=useState(null),[menu,setMenu]=useState(null);
+  const [supportUser,setSupportUser]=useState(null);
   const [refresh,setRefresh]=useState(0),[notice,setNotice]=useState(null);
   function saved(message,id,changes){
     setNotice(message);
@@ -260,6 +263,7 @@ function ActiveUsers({onArchive}){
               ?<EditableCell user={user} field={key} onSave={saved}/>:format(user[key])}</td>)}
             <td>{user.status==='Active'&&<UserOptions user={user} open={menu===user.id}
               onToggle={()=>setMenu(menu===user.id?null:user.id)} onClose={()=>setMenu(null)}
+              onSupport={()=>{setSupportUser(user);setMenu(null);}}
               onReset={()=>{setHelp(user);setDeletion(null);setMenu(null);}}
               onDelete={()=>{setDeletion(user);setHelp(null);setMenu(null);}}/>}</td>
           </tr>)}
@@ -274,6 +278,8 @@ function ActiveUsers({onArchive}){
       </>}
     </section>
     <div><button className="admin-archive-button" type="button" onClick={onArchive}>Archived</button></div>
+    {supportUser&&<OwnerSupport viaUser tree={{id:supportUser.id,ownerId:supportUser.id,owner:supportUser.name}}
+      onClose={()=>setSupportUser(null)} onSent={setNotice}/>} 
   </>;
 }
 

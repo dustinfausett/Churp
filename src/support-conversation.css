@@ -1,0 +1,7 @@
+.support-list-row { display:flex; align-items:center; justify-content:space-between; width:100%; padding:12px; border:1px solid #d8dfcf; border-radius:12px; text-align:left; }
+.churp-support-chat .private-history { display:flex; flex-direction:column; gap:8px; padding:12px; }
+.support-chat-message { align-self:flex-start; max-width:min(85%,36rem); background:#e6eddb; color:#263522; border-radius:12px; padding:8px 12px; }
+.support-chat-message.own { align-self:flex-end; background:#f4e2ac; }
+.support-chat-message p { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
+.support-composer { display:flex; align-items:center; gap:8px; }
+.support-composer textarea { min-width:0; flex:1; resize:vertical; }
