@@ -110,9 +110,9 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  async function changeRead(c,markUnread){try{if(markUnread&&conversationId===c.id)onConversation(null);await post(`/private/conversations/${c.id}/${markUnread?'unread':'read'}`,markUnread?{}:{through:Number.MAX_SAFE_INTEGER,unread_token:c.unread_token});setOptions(null);refresh();}catch(e){setError(e.message);}}
  async function blockConversation(c){if(pinBusy)return;setPinBusy(true);try{const mine=c.user_low===user.id?c.blocked_low:c.blocked_high;await patch(`/private/conversations/${c.id}/block`,{blocked:!mine});setOptions(null);refresh();}catch(e){setError(e.message);}finally{setPinBusy(false);}}
  const recent=[
-   ...unpinned.map(chat=>({chat,at:Date.parse(chat.latest_message_at)||chat.created_at})),
-   ...support.filter(ticket=>ticket.status==='closed').map(ticket=>({ticket,at:ticket.lastMessageAt??ticket.createdAt})),
- ].sort((a,b)=>b.at-a.at);
+   ...unpinned.map(chat=>({chat,at:Date.parse(chat.latest_message_at)||0,created:chat.created_at})),
+   ...support.filter(ticket=>ticket.status==='closed').map(ticket=>({ticket,at:ticket.lastMessageAt??0,created:ticket.createdAt})),
+ ].sort((a,b)=>b.at-a.at||b.created-a.created);
  const openSupport=support.filter(ticket=>ticket.status!=='closed').sort((a,b)=>
    (b.lastMessageAt??b.createdAt)-(a.lastMessageAt??a.createdAt)||b.number-a.number);
  function supportRow(ticket){return <button key={`support-${ticket.id}`} type="button" className="support-list-row"
