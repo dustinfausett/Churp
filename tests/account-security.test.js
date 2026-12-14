@@ -210,3 +210,34 @@ test('admin Tree stats and support share one authorized ticket with its owner',a
  assert.equal((await f.req('/groups/support-nest/messages',owner.cookie)).status,404);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE group_id='support-nest'").get().n,1);
 });
+
+test('Tree display names and private contact aliases stay scoped and protect minor surnames',async t=>{
+ const f=await fixture(t,false);
+ const a=await f.register('name_plan_adult',{name:undefined,first_name:'Avery',last_name:'Lane',display_name:''});
+ const b=await f.register('name_plan_peer',{name:undefined,first_name:'Morgan',last_name:'River',display_name:''});
+ const child=await f.register('name_plan_child',{name:undefined,first_name:'Jamie',last_name:'PrivateSurname',display_name:'',birth_date:'2013-06-01'});
+ assert.equal(a.data.user.name,'Avery Lane');
+ assert.equal(child.data.user.name,'Jamie');
+ const db=f.runtime.db,aid=a.data.user.id,bid=b.data.user.id,cid=child.data.user.id;
+ for(const [tree,nest] of [['test-tree-a','test-nest-a'],['test-tree-b','test-nest-b']]){
+   db.prepare('INSERT INTO communities(id,name,owner_id) VALUES (?,?,?)').run(tree,tree,aid);
+   db.prepare("INSERT INTO community_members VALUES (?,?,'owner'),(?,?,'member'),(?,?,'member')").run(tree,aid,tree,bid,tree,cid);
+   db.prepare('INSERT INTO groups(id,community_id,name) VALUES (?,?,?)').run(nest,tree,nest);
+   db.prepare('INSERT INTO group_members(group_id,user_id) VALUES (?,?),(?,?)').run(nest,aid,nest,bid);
+ }
+ await f.ok('/me',b.cookie,'PATCH',{tree_display_names:{'test-tree-a':'Coach Morgan','test-tree-b':'Moe'}});
+ const roster=(await f.ok('/communities/test-tree-a/members',a.cookie)).data.members;
+ assert.equal(roster.find(user=>user.id===bid).name,'Coach Morgan');
+ assert.equal(roster.find(user=>user.id===cid).name,'Jamie');
+ assert.equal('last_name' in roster.find(user=>user.id===cid),false);
+ assert.equal((await f.ok('/communities/test-tree-b/members',a.cookie)).data.members.find(user=>user.id===bid).name,'Moe');
+ const opened=await f.ok('/private/conversations',a.cookie,'POST',{user_id:bid,source_nest:'test-nest-a'});
+ assert.equal((await f.ok('/private/conversations',a.cookie)).data.conversations[0].name,'Coach Morgan');
+ const other=await f.ok('/private/conversations',a.cookie,'POST',{user_id:bid,source_nest:'test-nest-b'});
+ assert.equal(other.data.conversation.id,opened.data.conversation.id);
+ const {contacts}= (await f.ok('/contacts',a.cookie)).data;
+ assert.equal(contacts[0].name,'Coach Morgan');
+ await f.ok(`/contacts/${contacts[0].id}`,a.cookie,'PATCH',{name:'My saved name',linked_user_id:bid,phone:''});
+ assert.equal((await f.ok('/private/conversations',a.cookie)).data.conversations[0].name,'My saved name');
+ assert.equal((await f.ok('/private/conversations',b.cookie)).data.conversations[0].name,'Avery Lane');
+});

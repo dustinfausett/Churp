@@ -1,7 +1,7 @@
 import {reportingDay} from './admin-periods.js';
 
 const searchable = {
-  name:'text', username:'text', status:'choice', signup:'date', lastActive:'date',
+  name:'text', first_name:'text', last_name:'text', username:'text', status:'choice', signup:'date', lastActive:'date',
   treesJoined:'number', treesOwned:'number', email:'text', recovery:'choice',
   signIn:'choice', ageGroup:'choice', parentLink:'choice', access:'choice', id:'exact',
 };
@@ -82,7 +82,7 @@ export function installAdminUsers({app, db, isPlatformAdmin}) {
     const requested=typeof req.query.page==='string' && /^\d{1,9}$/.test(req.query.page) ? Number(req.query.page) : 1;
     const today=reportingDay(Date.now());
     const source=`WITH directory AS (
-      SELECT u.id,
+      SELECT u.id,u.first_name,u.last_name,
         CASE WHEN u.deleted_at IS NULL THEN u.name ELSE 'Deleted account' END AS name,
         CASE WHEN u.deleted_at IS NULL THEN u.username END AS username,
         CASE WHEN u.deleted_at IS NULL THEN 'Active' ELSE 'Deleted' END AS status,

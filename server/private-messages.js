@@ -1,3 +1,4 @@
+import {treeDisplayName} from './profile-names.js';
 import {validateNotificationPreviews} from './notification-previews.js';
 import {previewProof} from '../shared/notification-previews.js';
 import {randomUUID} from 'node:crypto';
@@ -6,6 +7,17 @@ import * as enc from '../shared/encryption.js';
 export function installPrivateMessages({app,db,encryption,family,transaction,refreshUser,group,groupAdmin,testing,notifyPrivate,notifyIntro,supportUnread=()=>0}){
  const one=(s,...a)=>db.prepare(s).get(...a),all=(s,...a)=>db.prepare(s).all(...a),run=(s,...a)=>db.prepare(s).run(...a);
  const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
+ transaction(()=>{
+  const existing=one("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='private_conversation_names'");
+  db.exec(`CREATE TABLE IF NOT EXISTS private_conversation_names(
+    conversation_id TEXT NOT NULL REFERENCES private_conversations(id) ON DELETE CASCADE,
+    viewer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, PRIMARY KEY(conversation_id,viewer_id)
+  )`);
+  if(!existing)run(`INSERT INTO private_conversation_names
+    SELECT c.id,c.user_low,u.name FROM private_conversations c JOIN users u ON u.id=c.user_high
+    UNION ALL SELECT c.id,c.user_high,u.name FROM private_conversations c JOIN users u ON u.id=c.user_low WHERE c.user_low<>c.user_high`);
+ });
  const limited=rateLimit({windowMs:60000,limit:testing?10000:1200,keyGenerator:req=>req.user.id,message:{error:'Please wait before sending more private messages.'}});
  const shared=(a,b)=>one('SELECT 1 FROM community_members a JOIN community_members b ON a.community_id=b.community_id WHERE a.user_id=? AND b.user_id=?',a,b);
  const conversation=(id,uid)=>one('SELECT * FROM private_conversations WHERE id=? AND (user_low=? OR user_high=?)',id,uid,uid)||fail(404,'Private conversation not found.');
@@ -23,10 +35,56 @@ export function installPrivateMessages({app,db,encryption,family,transaction,ref
  app.get('/api/private/username',searchLimited,(req,res)=>{res.set('Cache-Control','no-store');res.json({person:usernamePerson(req.query.username,req.user.id)});});
  app.get('/api/private/people',(req,res)=>res.json({people:all(`SELECT DISTINCT ${peopleFields} FROM users u JOIN community_members b ON b.user_id=u.id JOIN community_members a ON a.community_id=b.community_id WHERE a.user_id=? AND u.id<>? UNION SELECT ${peopleFields} FROM users u JOIN personal_contacts pc ON pc.linked_user_id=u.id WHERE pc.owner_id=? AND u.id<>? ORDER BY name COLLATE NOCASE,id`,req.user.id,req.user.id,req.user.id,req.user.id).filter(p=>family.ready(p.id)).map(p=>{const c=one('SELECT * FROM private_conversations WHERE (user_low=? AND user_high=?) OR (user_low=? AND user_high=?)',p.id,req.user.id,req.user.id,p.id);return {...p,requires_parent_approval:!family.pairAllowed(req.user.id,p.id),can_introduce:!c||family.introAllowed(req.user.id,c),messaging_blocked:!!c&&(!!c.blocked_low||!!c.blocked_high||family.parentBlocked(c)),tree_ids:all('SELECT b.community_id FROM community_members b JOIN community_members a ON a.community_id=b.community_id WHERE b.user_id=? AND a.user_id=?',p.id,req.user.id).map(r=>r.community_id)}}),trees:all('SELECT c.id,c.name FROM communities c JOIN community_members cm ON cm.community_id=c.id WHERE cm.user_id=? ORDER BY c.name COLLATE NOCASE',req.user.id)}));
  app.get('/api/groups/:id/individual-recipients',(req,res)=>{const g=group(req.params.id);if(!groupAdmin(req.user.id,g))fail(403,'Only Nest admins can send individually from this Nest.');res.json({people:all(`SELECT ${peopleFields} FROM users u JOIN group_members gm ON gm.user_id=u.id JOIN community_members cm ON cm.user_id=u.id AND cm.community_id=? WHERE gm.group_id=? AND u.id<>? ORDER BY u.name COLLATE NOCASE`,g.community_id,g.id,req.user.id).filter(p=>family.pairAllowed(req.user.id,p.id))});});
- app.post('/api/private/conversations',limited,(req,res)=>{const selfChat=req.body.self===true,byUsername=Object.hasOwn(req.body,'username'),found=byUsername?usernamePerson(req.body.username,req.user.id):null;if(byUsername&&!found)fail(404,'No available account matches that username.');const peer=selfChat?req.user.id:byUsername?found.id:req.body.user_id;if(typeof peer!=='string'||peer===req.user.id&&!selfChat)fail(400,'Choose one other Churp member.');if(!family.ready(peer))fail(403,'This account has not completed its age and parent setup.');const [low,high]=[peer,req.user.id].sort();let c=one('SELECT * FROM private_conversations WHERE user_low=? AND user_high=?',low,high);if(!c){if(!selfChat&&!byUsername&&!shared(req.user.id,peer)&&!family.guardian(req.user.id,peer)&&!family.guardian(peer,req.user.id))fail(403,'Choose a person from a shared Tree.');const id=randomUUID();run('INSERT INTO private_conversations(id,user_low,user_high,created_at,created_by) VALUES (?,?,?,?,?)',id,low,high,Date.now(),req.user.id);c=conversation(id,req.user.id);}family.requests(req.user.id,peer);if(byUsername&&family.pairAllowed(req.user.id,peer)&&!one('SELECT 1 FROM personal_contacts WHERE owner_id=? AND linked_user_id=?',req.user.id,peer))run('INSERT INTO personal_contacts VALUES (?,?,?,?,?,?)',randomUUID(),req.user.id,found.name,null,peer,Date.now());refreshUser(req.user.id);res.json({conversation:c,approval_required:!family.pairAllowed(req.user.id,peer)});});
- app.get('/api/private/conversations',(req,res)=>{const list=all(`SELECT c.*,pins.position AS pin_position,(SELECT token FROM private_read_markers WHERE user_id=? AND conversation_id=c.id) AS unread_token,${peopleFields.replace('u.id,','u.id AS peer_id,')},(SELECT MAX(pm.id) FROM private_messages pm WHERE pm.conversation_id=c.id) AS latest_id,
+ app.post('/api/private/conversations',limited,(req,res)=>{
+  const viewer=req.user.id,selfChat=req.body.self===true,byUsername=Object.hasOwn(req.body,'username');
+  const found=byUsername?usernamePerson(req.body.username,viewer):null;
+  if(byUsername&&!found)fail(404,'No available account matches that username.');
+  const peer=selfChat?viewer:byUsername?found.id:req.body.user_id;
+  if(typeof peer!=='string'||peer===viewer&&!selfChat)fail(400,'Choose one other Churp member.');
+  if(!family.ready(peer))fail(403,'This account has not completed its age and parent setup.');
+  let source=null;
+  if(req.body.source_nest!=null&&!selfChat){
+    if(typeof req.body.source_nest!=='string')fail(400,'Choose a valid Nest.');
+    source=group(req.body.source_nest);
+    const membership=one(`SELECT 1 FROM community_members a JOIN community_members b ON a.community_id=b.community_id
+      WHERE a.community_id=? AND a.user_id=? AND b.user_id=?`,source.community_id,viewer,peer);
+    const viewerJoined=one('SELECT 1 FROM group_members WHERE group_id=? AND user_id=?',source.id,viewer);
+    if(!membership||(!viewerJoined&&!groupAdmin(viewer,source)))fail(403,'Choose a member of a shared Tree.');
+    if(!groupAdmin(viewer,source)&&!one('SELECT 1 FROM group_members WHERE group_id=? AND user_id=?',source.id,peer)){
+      fail(403,'Choose a member of this Nest.');
+    }
+  }
+  const [low,high]=[peer,viewer].sort();
+  const c=transaction(()=>{
+    let existing=one('SELECT * FROM private_conversations WHERE user_low=? AND user_high=?',low,high);
+    if(!existing){
+      if(!selfChat&&!byUsername&&!shared(viewer,peer)&&!family.guardian(viewer,peer)&&!family.guardian(peer,viewer))fail(403,'Choose a person from a shared Tree.');
+      const id=randomUUID();
+      run('INSERT INTO private_conversations(id,user_low,user_high,created_at,created_by) VALUES (?,?,?,?,?)',id,low,high,Date.now(),viewer);
+      existing=conversation(id,viewer);
+      const chosen=(person)=>source?one(`SELECT ${treeDisplayName('u','?')} AS name FROM users u WHERE id=?`,source.community_id,person).name:
+        one('SELECT name FROM users WHERE id=?',person).name;
+      run('INSERT INTO private_conversation_names VALUES (?,?,?)',id,viewer,chosen(peer));
+      if(!selfChat)run('INSERT INTO private_conversation_names VALUES (?,?,?)',id,peer,chosen(viewer));
+    }
+    if((source||byUsername)&&family.pairAllowed(viewer,peer)&&!existing.blocked_low&&!existing.blocked_high&&!family.parentBlocked(existing)){
+      const saved=one('SELECT name FROM private_conversation_names WHERE conversation_id=? AND viewer_id=?',existing.id,viewer);
+      const name=saved?.name||found?.name||one('SELECT name FROM users WHERE id=?',peer).name;
+      run(`INSERT INTO personal_contacts(id,owner_id,name,phone,linked_user_id,created_at) VALUES (?,?,?,?,?,?)
+        ON CONFLICT(owner_id,linked_user_id) DO NOTHING`,randomUUID(),viewer,name,null,peer,Date.now());
+    }
+    return existing;
+  });
+  family.requests(viewer,peer);
+  refreshUser(viewer);
+  res.json({conversation:c,approval_required:!family.pairAllowed(viewer,peer)});
+ });
+ app.get('/api/private/conversations',(req,res)=>{const list=all(`SELECT c.*,pins.position AS pin_position,(SELECT token FROM private_read_markers WHERE user_id=? AND conversation_id=c.id) AS unread_token,u.id AS peer_id,CASE WHEN u.deleted_at IS NOT NULL THEN u.name ELSE COALESCE(pc.name,pn.name,u.name) END AS name,u.username,u.avatar_id,u.avatar_choice,u.avatar_style,(SELECT MAX(pm.id) FROM private_messages pm WHERE pm.conversation_id=c.id) AS latest_id,
     (SELECT COUNT(*) FROM private_messages pm WHERE pm.conversation_id=c.id AND (pm.user_id<>? OR c.user_low=c.user_high) AND pm.deleted=0 AND pm.removed_by IS NULL AND pm.id>CASE WHEN c.user_low=? THEN c.read_low ELSE c.read_high END) AS unread
-    FROM private_conversations c LEFT JOIN private_conversation_pins pins ON pins.conversation_id=c.id AND pins.user_id=? JOIN users u ON u.id=CASE WHEN c.user_low=? THEN c.user_high ELSE c.user_low END WHERE c.user_low=? OR c.user_high=? ORDER BY latest_id DESC,c.created_at DESC`,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id);
+    FROM private_conversations c LEFT JOIN private_conversation_pins pins ON pins.conversation_id=c.id AND pins.user_id=? JOIN users u ON u.id=CASE WHEN c.user_low=? THEN c.user_high ELSE c.user_low END
+    LEFT JOIN personal_contacts pc ON pc.owner_id=? AND pc.linked_user_id=u.id
+    LEFT JOIN private_conversation_names pn ON pn.conversation_id=c.id AND pn.viewer_id=?
+    WHERE c.user_low=? OR c.user_high=? ORDER BY latest_id DESC,c.created_at DESC`,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id);
    res.json({support_unread:supportUnread(req.user.id),conversations:list.map(c=>({...c,unread:(!family.pairAllowed(c.user_low,c.user_high)||family.parentBlocked(c)||c.blocked_low||c.blocked_high)?0:Math.max(c.unread,Number(!!c.unread_token)),marked_unread:!!c.unread_token,inactive:!!one('SELECT 1 FROM users WHERE id IN (?,?) AND deleted_at IS NOT NULL',c.user_low,c.user_high),supervised:family.supervised(c),approval_required:!family.pairAllowed(c.user_low,c.user_high),parent_blocked:family.parentBlocked(c),hidden_by_parent:family.parentBlocked(c,req.user.id),can_introduce:family.introAllowed(req.user.id,c)}))});});
  app.get('/api/private/conversations/:id/roster',async(req,res)=>res.json(await roster(checked(req),req.user.id)));
  app.patch('/api/private/conversations/:id/pin',limited,(req,res)=>{
@@ -69,7 +127,7 @@ export function installPrivateMessages({app,db,encryption,family,transaction,ref
    encryption.device(req);const record=one('SELECT * FROM private_conversations WHERE id=?',req.params.id)||fail(404,'Private conversation not found.'),reviewing=family.viewChild(req.user.id,record,req.query.child_id);
    if(!reviewing){conversation(req.params.id,req.user.id);if(family.parentBlocked(record,req.user.id))fail(403,'A linked parent has blocked this conversation.');}
    const before=req.query.before===undefined?Number.MAX_SAFE_INTEGER:Number(req.query.before);if(!Number.isSafeInteger(before)||before<1)fail(400,'Invalid message cursor.');
-   const rows=all(`SELECT pm.*,COALESCE(kh.public_key,i.public_key) AS signer_key,u.name FROM private_messages pm JOIN users u ON u.id=pm.user_id LEFT JOIN e2ee_identities i ON i.user_id=pm.user_id LEFT JOIN e2ee_key_history kh ON kh.user_id=pm.user_id AND kh.fingerprint=pm.signer_fingerprint WHERE pm.conversation_id=? AND pm.id<? ORDER BY pm.id DESC LIMIT 100`,record.id,before);rows.reverse();
+   const rows=all(`SELECT pm.*,COALESCE(kh.public_key,i.public_key) AS signer_key,CASE WHEN u.deleted_at IS NOT NULL OR u.id=? THEN u.name ELSE COALESCE(pc.name,pn.name,u.name) END AS name FROM private_messages pm JOIN users u ON u.id=pm.user_id LEFT JOIN personal_contacts pc ON pc.owner_id=? AND pc.linked_user_id=u.id LEFT JOIN private_conversation_names pn ON pn.conversation_id=pm.conversation_id AND pn.viewer_id=? LEFT JOIN e2ee_identities i ON i.user_id=pm.user_id LEFT JOIN e2ee_key_history kh ON kh.user_id=pm.user_id AND kh.fingerprint=pm.signer_fingerprint WHERE pm.conversation_id=? AND pm.id<? ORDER BY pm.id DESC LIMIT 100`,req.user.id,req.user.id,req.user.id,record.id,before);rows.reverse();
    res.set('Cache-Control','no-store');res.json({unread_token:reviewing?null:one('SELECT token FROM private_read_markers WHERE user_id=? AND conversation_id=?',req.user.id,record.id)?.token||null,messages:rows.filter(m=>reviewing?one('SELECT 1 FROM private_message_readers WHERE message_id=? AND user_id=?',m.id,req.user.id):family.participantCanRead(req.user.id,record,m)).map(m=>{
     if((m.removed_by||m.deleted)&&!reviewing)return {...m,ciphertext:null,removed:!!m.removed_by,files:[]};
     const copy=one('SELECT ciphertext FROM private_delivery_copies WHERE message_id=? AND user_id=?',m.id,req.user.id),guardian=reviewing&&one('SELECT ciphertext FROM private_guardian_copies WHERE message_id=? AND parent_id=?',m.id,req.user.id);

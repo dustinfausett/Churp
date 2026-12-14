@@ -1,3 +1,4 @@
+import {accountDisplayName,profileNames,treeDisplayName,validateTreeName} from './profile-names.js';
 import {installSupport} from './support.js';
 import {installAdminTrees} from './admin-trees.js';
 import {installAdminOverview} from './admin-overview.js';
@@ -102,7 +103,7 @@ export function createApp(options = {}) {
     return BIRDS.filter(b => birdAvailable(b,userId)&&(b.free || earned.has(b.id))).map(b => b.id);
   };
   let family,reports,calendars;
-  const publicUser = u => ({ family:family?.summary(u.id),reports:reports?.summary(u.id), has_password:!!u.password,has_google:!!u.google_id,google_email:u.google_email || null,recovery_email:u.email || null,recovery_email_verified:!!u.email_verified_at,pending_recovery_email:u.pending_email || null,notification_previews:!!u.notification_previews,id: u.id, username: u.username, name: u.name, avatar_id: u.avatar_id,
+  const publicUser = u => ({ family:family?.summary(u.id),reports:reports?.summary(u.id), has_password:!!u.password,has_google:!!u.google_id,google_email:u.google_email || null,recovery_email:u.email || null,recovery_email_verified:!!u.email_verified_at,pending_recovery_email:u.pending_email || null,notification_previews:!!u.notification_previews,id: u.id, username: u.username, name: accountDisplayName(u), first_name:u.first_name, last_name:u.last_name, display_name:u.first_name?u.display_name:u.display_name??u.name, tree_display_names:Object.fromEntries(all('SELECT community_id,display_name FROM tree_display_names WHERE user_id=?',u.id).map(row=>[row.community_id,row.display_name])), avatar_id: u.avatar_id,
     pet_animations:!!u.pet_animations, bird_id: activeBird(u.bird_id,u.id), visible_birds:BIRDS.filter(b=>birdIsVisible(b,birdNow(),b.secret?earnedBirds(u.id):[])).map(b=>b.id), bird_seasons:Object.fromEntries(BIRDS.filter(b=>b.seasonal).map(b=>[b.id,seasonalLabel(b,birdNow())])), avatar_choice:u.avatar_choice, avatar_style: u.avatar_style, unlocked_birds: unlockedBirds(u.id), last_community_id: u.last_community_id });
   const transaction = fn => {
     const requester=requestContext.getStore()?.user;if(requester&&one('SELECT deleted_at FROM users WHERE id=?',requester.id)?.deleted_at)fail(401,'This account is no longer available.');
@@ -161,6 +162,8 @@ export function createApp(options = {}) {
     const value = req.cookies.gatherly_session;
     const record = typeof value === 'string' && one('SELECT u.*,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?', hash(value));
     if (!record || record.deleted_at || record.expires_at < Date.now()) return res.status(401).json({ error: 'Please sign in to continue.' });
+    const name=accountDisplayName(record);
+    if(name!==record.name){run('UPDATE users SET name=? WHERE id=?',name,record.id);record.name=name;}
     req.user = record;
     next();
   }
@@ -197,16 +200,16 @@ export function createApp(options = {}) {
   installWebsite(app,{production,appUrl,explicitAppUrl:!!(options.appUrl || process.env.APP_URL)});
   app.post('/api/auth/register', authLimit, async (req, res) => {
     let username;try{username=normalizeUsername(req.body.username);}catch(e){fail(400,e.message);}
-    const name = text(req.body.name, 'Display name');
     const requestedEmail=req.body.email ? normalizeEmail(req.body.email) : null;
     if(requestedEmail && !accountSecurity.enabled)fail(503,'Email delivery is awaiting setup. Create your account without an email, then add one in your profile later.');
     const password = req.body.password;
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) fail(400, 'Use a password between 8 and 128 characters.');
     let dob;try{dob=birthDate(req.body.birth_date);}catch(e){fail(400,e.message);}
+    const names=profileNames({birth_date:dob},req.body,{registration:true});
     const hashed = await passwordHash(password);
     if (one('SELECT 1 FROM users WHERE username=?', username)) fail(409, 'That username is already taken.');
     const id = randomUUID();
-    run("INSERT INTO users(id,username,name,password,avatar_style,birth_date) VALUES (?,?,?,?,'portrait',?)", id, username, name, hashed,dob);
+    run("INSERT INTO users(id,username,name,password,avatar_style,birth_date,first_name,last_name,display_name) VALUES (?,?,?,?,'portrait',?,?,?,?)", id, username, names.name, hashed,dob,names.first_name,names.last_name,names.display_name);
     let emailNotice=null;if(requestedEmail){try{await accountSecurity.stage(one('SELECT * FROM users WHERE id=?',id),requestedEmail);emailNotice='Check your inbox to verify your recovery email.';}catch{emailNotice='Your account is ready, but the recovery email could not be sent. Try again in your profile.';}}
     res.status(201).json({ user: session(res, one('SELECT * FROM users WHERE id=?', id)),emailNotice });
   });
@@ -336,13 +339,14 @@ export function createApp(options = {}) {
   accountDeletion.installAdminDeletion(reports.isPlatform);
   app.patch('/api/admin/users/:id/profile',(req,res)=>{
     if(!reports.isPlatform(req.user.id))fail(403,'Churp platform admin access is required.');
-    const user=one('SELECT id FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);
+    const user=one('SELECT * FROM users WHERE id=? AND deleted_at IS NULL',req.params.id);
     if(!user)fail(404,'This account is no longer available.');
     if(reports.isPlatform(user.id))fail(409,'Platform admins can edit their own profile from Account settings.');
     const {field,value}=req.body;
-    if(field==='name'){
-      if(typeof value!=='string'||!value.trim()||value.trim().length>80)fail(400,'Enter a display name of 1 to 80 characters.');
-      run('UPDATE users SET name=? WHERE id=?',value.trim(),user.id);
+    if(['name','first_name','last_name'].includes(field)){
+      const names=profileNames(user,{[field]:value});
+      run('UPDATE users SET name=?,first_name=?,last_name=?,display_name=? WHERE id=?',
+        names.name,names.first_name,names.last_name,names.display_name,user.id);
     }else if(field==='username'){
       let username;try{username=normalizeUsername(value);}catch(e){fail(400,e.message);}
       if(one('SELECT 1 FROM users WHERE username=? AND id<>?',username,user.id))fail(409,'That username is already taken. Choose another.');
@@ -382,7 +386,11 @@ export function createApp(options = {}) {
     res.json({ user: publicUser(req.user) });
   });
   app.patch('/api/me', (req, res) => {
-    const name = req.body.name === undefined ? req.user.name : text(req.body.name, 'Display name');
+    const names=profileNames(req.user,req.body);
+    const submitted=req.body.tree_display_names;
+    if(submitted!==undefined&&(!submitted||typeof submitted!=='object'||Array.isArray(submitted)))fail(400,'Choose valid Tree display names.');
+    const treeNames=Object.entries(submitted??{}).map(([id,value])=>[id,validateTreeName(value)]);
+    for(const [id] of treeNames)membership(req.user.id,id);
     const avatarId = req.body.avatar_id === undefined ? req.user.avatar_id : avatar(req.user.id, req.body.avatar_id);
     const petAnimations=req.body.pet_animations===undefined?req.user.pet_animations:boolean(req.body.pet_animations,'Pet animations');
     const birdId = req.body.bird_id === undefined ? activeBird(req.user.bird_id,req.user.id) : req.body.bird_id;
@@ -396,7 +404,14 @@ export function createApp(options = {}) {
     if (!getAvatar(choice)) fail(400,'Choose an avatar from the collection.');
     const last = req.body.last_community_id === undefined ? req.user.last_community_id : req.body.last_community_id;
     if (last !== null) membership(req.user.id, last);
-    run('UPDATE users SET name=?,avatar_id=?,bird_id=?,pet_animations=?,avatar_style=?,avatar_choice=?,last_community_id=? WHERE id=?', name, avatarId, birdId, petAnimations, style === 'bird' ? 'portrait' : style, choice, last, req.user.id);
+    transaction(()=>{
+      run('UPDATE users SET name=?,first_name=?,last_name=?,display_name=?,avatar_id=?,bird_id=?,pet_animations=?,avatar_style=?,avatar_choice=?,last_community_id=? WHERE id=?',
+        names.name,names.first_name,names.last_name,names.display_name,avatarId,birdId,petAnimations,style==='bird'?'portrait':style,choice,last,req.user.id);
+      for(const [id,name] of treeNames){
+        if(name)run(`INSERT INTO tree_display_names VALUES (?,?,?) ON CONFLICT(community_id,user_id) DO UPDATE SET display_name=excluded.display_name`,id,req.user.id,name);
+        else run('DELETE FROM tree_display_names WHERE community_id=? AND user_id=?',id,req.user.id);
+      }
+    });
     refresh();
     res.json({ user: publicUser(one('SELECT * FROM users WHERE id=?', req.user.id)) });
   });
@@ -625,8 +640,8 @@ export function createApp(options = {}) {
   app.post('/api/communities/:id/circles', (req,res) => createSpace(req,res,req.params.id,'nest',req.body.subcommunity_id ?? null));
   app.get('/api/communities/:id/members', (req, res) => {
     membership(req.user.id, req.params.id);
-    res.json({ members: all(`SELECT u.id,u.name,u.username,u.avatar_id,u.bird_id,u.avatar_choice,u.avatar_style,m.role FROM users u
-      JOIN community_members m ON m.user_id=u.id WHERE m.community_id=? ORDER BY u.name`, req.params.id),
+    res.json({ members: all(`SELECT u.id,${treeDisplayName('u','m.community_id')} AS name,u.username,u.avatar_id,u.bird_id,u.avatar_choice,u.avatar_style,m.role FROM users u
+      JOIN community_members m ON m.user_id=u.id WHERE m.community_id=? ORDER BY name COLLATE NOCASE`, req.params.id),
       assignments: all(`SELECT a.* FROM scoped_admins a WHERE
         (a.scope_type='subcommunity' AND a.scope_id IN (SELECT id FROM subcommunities WHERE community_id=?)) OR
         (a.scope_type='group' AND a.scope_id IN (SELECT id FROM groups WHERE community_id=?))`, req.params.id, req.params.id)
@@ -754,7 +769,7 @@ export function createApp(options = {}) {
       encryption.reader(req,g.id);
     }
     const floor = !encryptionRequired && gm && !gm.share_history ? gm.joined_after : -1;
-    const messages = all(`SELECT m.*,${encryptionRequired ? 'CASE WHEN m.deleted=0 THEN COALESCE(hg.ciphertext,m.ciphertext) END AS ciphertext,' : ''}u.name,u.avatar_id,u.bird_id,u.avatar_choice,u.avatar_style,${encryptionRequired ? "''" : 'CASE WHEN p.id>COALESCE(?,0) THEN p.body END'} AS parent_body,${encryptionRequired ? 'NULL' : 'CASE WHEN p.id>COALESCE(?,0) THEN pu.name END'} AS parent_name,
+    const messages = all(`SELECT m.*,${encryptionRequired ? 'CASE WHEN m.deleted=0 THEN COALESCE(hg.ciphertext,m.ciphertext) END AS ciphertext,' : ''}${treeDisplayName('u','(SELECT community_id FROM groups WHERE id=m.group_id)')} AS name,u.avatar_id,u.bird_id,u.avatar_choice,u.avatar_style,${encryptionRequired ? "''" : 'CASE WHEN p.id>COALESCE(?,0) THEN p.body END'} AS parent_body,${encryptionRequired ? 'NULL' : `CASE WHEN p.id>COALESCE(?,0) THEN ${treeDisplayName('pu','(SELECT community_id FROM groups WHERE id=m.group_id)')} END`} AS parent_name,
       COALESCE(kh.public_key,ei.public_key) AS signer_key,COALESCE(m.signer_fingerprint,ei.fingerprint) AS signer_fingerprint,signer.name AS signer_name FROM messages m JOIN users u ON u.id=m.user_id
       LEFT JOIN e2ee_identities ei ON ei.user_id=m.encrypted_by LEFT JOIN e2ee_key_history kh ON kh.user_id=m.encrypted_by AND kh.fingerprint=m.signer_fingerprint LEFT JOIN users signer ON signer.id=m.encrypted_by
       LEFT JOIN messages p ON p.id=m.reply_to LEFT JOIN users pu ON pu.id=p.user_id
@@ -771,7 +786,7 @@ export function createApp(options = {}) {
   app.get('/api/groups/:id/shared', async (req, res) => res.json(await messagePage(req, true)));
   app.get('/api/groups/:id/members',(req,res)=>{
     const g=visibleCircle(req.user.id,req.params.id);if(!joined(req.user.id,g.id)&&!groupAdmin(req.user.id,g))fail(403,'Join this Nest to see its members.');
-    res.json({members:all(`SELECT u.id,u.name,u.username,u.avatar_id,u.avatar_choice,u.avatar_style,cm.role FROM group_members gm JOIN users u ON u.id=gm.user_id JOIN community_members cm ON cm.user_id=u.id AND cm.community_id=? WHERE gm.group_id=? ORDER BY u.name COLLATE NOCASE,u.id`,g.community_id,g.id)});
+    res.json({members:all(`SELECT u.id,${treeDisplayName('u','cm.community_id')} AS name,u.username,u.avatar_id,u.avatar_choice,u.avatar_style,cm.role FROM group_members gm JOIN users u ON u.id=gm.user_id JOIN community_members cm ON cm.user_id=u.id AND cm.community_id=? WHERE gm.group_id=? ORDER BY name COLLATE NOCASE,u.id`,g.community_id,g.id)});
   });
   app.get('/api/groups/:id/threads/:messageId', async (req, res) => {
     const g = visibleCircle(req.user.id, req.params.id);
@@ -785,7 +800,7 @@ export function createApp(options = {}) {
       encryption.reader(req,g.id);
     }
     const floor = !encryptionRequired && gm && !gm.share_history ? gm.joined_after : -1;
-    const messages = all(`SELECT m.*,${encryptionRequired ? 'CASE WHEN m.deleted=0 THEN COALESCE(hg.ciphertext,m.ciphertext) END AS ciphertext,' : ''}u.name,u.avatar_id,u.bird_id,u.avatar_choice,u.avatar_style,COALESCE(kh.public_key,ei.public_key) AS signer_key,COALESCE(m.signer_fingerprint,ei.fingerprint) AS signer_fingerprint,signer.name AS signer_name FROM messages m JOIN users u ON u.id=m.user_id
+    const messages = all(`SELECT m.*,${encryptionRequired ? 'CASE WHEN m.deleted=0 THEN COALESCE(hg.ciphertext,m.ciphertext) END AS ciphertext,' : ''}${treeDisplayName('u','(SELECT community_id FROM groups WHERE id=m.group_id)')} AS name,u.avatar_id,u.bird_id,u.avatar_choice,u.avatar_style,COALESCE(kh.public_key,ei.public_key) AS signer_key,COALESCE(m.signer_fingerprint,ei.fingerprint) AS signer_fingerprint,signer.name AS signer_name FROM messages m JOIN users u ON u.id=m.user_id
       LEFT JOIN e2ee_identities ei ON ei.user_id=m.encrypted_by LEFT JOIN e2ee_key_history kh ON kh.user_id=m.encrypted_by AND kh.fingerprint=m.signer_fingerprint LEFT JOIN users signer ON signer.id=m.encrypted_by
       ${encryptionRequired ? `JOIN group_members gm ON gm.group_id=m.group_id AND gm.user_id=?
         LEFT JOIN nest_history_grants hg ON hg.message_id=m.id AND hg.user_id=gm.user_id AND hg.edit_version=m.edit_version` : ''}
@@ -964,7 +979,7 @@ export function createApp(options = {}) {
     res.setHeader('Content-Disposition', `${imageTypes.has(f.mime) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name).replaceAll("'", '%27')}`);
     res.sendFile(join(uploadDir, f.disk_name));
   });
-  app.get('/api/notifications', (req, res) => res.json({ notifications: all(`SELECT n.id,n.seen,${encryptionRequired ? "''" : 'm.body'} AS body,m.created_at,m.group_id,m.id AS message_id,u.name AS sender,g.name AS group_name,g.community_id
+  app.get('/api/notifications', (req, res) => res.json({ notifications: all(`SELECT n.id,n.seen,${encryptionRequired ? "''" : 'm.body'} AS body,m.created_at,m.group_id,m.id AS message_id,${treeDisplayName('u','g.community_id')} AS sender,g.name AS group_name,g.community_id
     FROM notifications n JOIN messages m ON m.id=n.message_id JOIN users u ON u.id=m.user_id
     JOIN groups g ON g.id=m.group_id
     JOIN group_members gm ON gm.group_id=g.id AND gm.user_id=n.user_id

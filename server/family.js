@@ -1,3 +1,4 @@
+import {accountDisplayName} from './profile-names.js';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {rateLimit} from 'express-rate-limit';
 import {ageAt,birthDate} from '../shared/family.js';
@@ -57,7 +58,7 @@ export function installFamily({app,db,encryption,transaction,refreshUser,publicU
   app.post('/api/family/birth-date',limit,(req,res)=>{
     if(req.user.birth_date)fail(409,'Date of birth has already been recorded. It cannot be changed from account settings.');
     let date;try{date=birthDate(req.body.birth_date);}catch(e){fail(400,e.message);}
-    run('UPDATE users SET birth_date=? WHERE id=? AND birth_date IS NULL',date,req.user.id);touch(req.user.id);
+    run('UPDATE users SET birth_date=?,name=? WHERE id=? AND birth_date IS NULL',date,accountDisplayName({...req.user,birth_date:date}),req.user.id);touch(req.user.id);
     res.json({user:publicUser(user(req.user.id))});
   });
   app.get('/api/family',(req,res)=>{
