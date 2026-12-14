@@ -87,6 +87,23 @@ export function installPrivateMessages({app,db,encryption,family,transaction,ref
     LEFT JOIN private_conversation_names pn ON pn.conversation_id=c.id AND pn.viewer_id=?
     WHERE c.user_low=? OR c.user_high=? ORDER BY latest_id DESC,c.created_at DESC`,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id);
    res.json({support_unread:supportUnread(req.user.id),conversations:list.map(c=>({...c,unread:(!family.pairAllowed(c.user_low,c.user_high)||family.parentBlocked(c)||c.blocked_low||c.blocked_high)?0:Math.max(c.unread,Number(!!c.unread_token)),marked_unread:!!c.unread_token,inactive:!!one('SELECT 1 FROM users WHERE id IN (?,?) AND deleted_at IS NOT NULL',c.user_low,c.user_high),supervised:family.supervised(c),approval_required:!family.pairAllowed(c.user_low,c.user_high),parent_blocked:family.parentBlocked(c),hidden_by_parent:family.parentBlocked(c,req.user.id),can_introduce:family.introAllowed(req.user.id,c)}))});});
+ app.post('/api/private/conversations/:id/contact',limited,(req,res)=>{
+   const viewer=req.user.id,c=conversation(req.params.id,viewer),peer=participant(c,viewer);
+   if(peer===viewer)fail(400,'Notes to self do not have a contact.');
+   const user=one('SELECT id,name FROM users WHERE id=? AND deleted_at IS NULL',peer);
+   if(!user)fail(404,'This contact is no longer available.');
+   const saved=()=>one(`SELECT pc.*,b.birthday FROM personal_contacts pc LEFT JOIN contact_birthdays b ON b.contact_id=pc.id
+     WHERE pc.owner_id=? AND pc.linked_user_id=?`,viewer,peer);
+   let contact=saved();
+   if(!contact){
+     if(!family.pairAllowed(viewer,peer)||family.parentBlocked(c))fail(403,'Parent approval is required before saving this contact.');
+     const name=one('SELECT name FROM private_conversation_names WHERE conversation_id=? AND viewer_id=?',c.id,viewer)?.name||user.name;
+     run(`INSERT INTO personal_contacts(id,owner_id,name,phone,linked_user_id,created_at) VALUES (?,?,?,?,?,?)
+       ON CONFLICT(owner_id,linked_user_id) DO NOTHING`,randomUUID(),viewer,Array.from(name).slice(0,100).join(''),null,peer,Date.now());
+     contact=saved();refreshUser(viewer);
+   }
+   res.set('Cache-Control','private, no-store').json({contact});
+ });
  app.get('/api/private/conversations/:id/roster',async(req,res)=>res.json(await roster(checked(req),req.user.id)));
  app.patch('/api/private/conversations/:id/pin',limited,(req,res)=>{
    const c=conversation(req.params.id,req.user.id),{pinned,pin_position:position}=req.body;

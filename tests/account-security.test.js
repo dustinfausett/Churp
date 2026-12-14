@@ -240,3 +240,27 @@ test('Tree display names and private contact aliases stay scoped and protect min
  assert.equal((await f.ok('/private/conversations',a.cookie)).data.conversations[0].name,'My saved name');
  assert.equal((await f.ok('/private/conversations',b.cookie)).data.conversations[0].name,'Avery Lane');
 });
+
+test('Edit Contact opens the viewer’s contact and birthdays are entered privately',async t=>{
+ const f=await fixture(t,false),a=await f.register('birthday_contact_owner'),b=await f.register('birthday_contact_peer'),c=await f.register('birthday_contact_other');
+ const aid=a.data.user.id,bid=b.data.user.id,db=f.runtime.db;
+ db.prepare("INSERT INTO communities(id,name,owner_id) VALUES ('contact-tree','Contact Tree',?)").run(aid);
+ db.prepare("INSERT INTO community_members VALUES ('contact-tree',?,'owner'),('contact-tree',?,'member')").run(aid,bid);
+ const opened=(await f.ok('/private/conversations',a.cookie,'POST',{user_id:bid})).data.conversation;
+ const path=`/private/conversations/${opened.id}/contact`;
+ assert.equal((await f.req(path,c.cookie,'POST',{})).status,404);
+ const initial=(await f.ok(path,a.cookie,'POST',{})).data.contact;
+ assert.equal(initial.linked_user_id,bid);
+ assert.equal(initial.birthday,null);
+ assert.equal((await f.ok(path,a.cookie,'POST',{})).data.contact.id,initial.id);
+ const edit=`/contacts/${initial.id}`;
+ assert.equal((await f.req(edit,a.cookie,'PATCH',{name:'Invalid',birthday:'2023-02-29'})).status,400);
+ assert.equal((await f.ok('/contacts',a.cookie)).data.contacts[0].name,initial.name);
+ const saved=(await f.ok(edit,a.cookie,'PATCH',{name:'My contact',birthday:'2000-02-29'})).data.contact;
+ assert.equal(saved.birthday,'2000-02-29');
+ assert.equal((await f.ok('/private/conversations',a.cookie)).data.conversations[0].name,'My contact');
+ assert.equal((await f.ok('/contacts',b.cookie)).data.contacts.length,0);
+ assert.equal((await f.req(edit,b.cookie,'PATCH',{birthday:'2001-02-01'})).status,404);
+ assert.equal((await f.ok(edit,a.cookie,'PATCH',{name:'Updated contact'})).data.contact.birthday,'2000-02-29');
+ assert.equal((await f.ok(edit,a.cookie,'PATCH',{birthday:null})).data.contact.birthday,null);
+});
