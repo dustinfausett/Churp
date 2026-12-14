@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {api} from './api';
+import AdminTrees from './AdminTrees';
 import AdminUsers from './AdminUsers';
 import './admin-overview.css';
 
@@ -39,7 +40,7 @@ function Panel({title,period,children,className=''}){
  </section>;
 }
 
-function Chart({points,line=false}){
+function Chart({points,line=false,suffix=''}){
  const [hover,setHover]=useState(null);
  function showPoint(event,point){
    if(event.pointerType==='touch')return;
@@ -75,8 +76,8 @@ function Chart({points,line=false}){
    {hovered&&createPortal(<div className="admin-chart-tooltip" aria-hidden="true" style={{
      left:hovered.x+(hovered.left?-10:10),top:hovered.y+(hovered.above?-10:10),
      transform:`translate(${hovered.left?'-100%':'0'},${hovered.above?'-100%':'0'})`,
-   }}><span>{hovered.point.label}{hovered.point.complete?'':' (partial)'}</span><strong>{number(hovered.point.value)}</strong></div>,document.body)}
-   <details className="admin-data"><summary>View data</summary><dl>{points.map((point,index)=><div key={index}><dt>{point.label}{point.complete?'':' (partial)'}</dt><dd>{number(point.value)}</dd></div>)}</dl></details>
+   }}><span>{hovered.point.label}{hovered.point.complete?'':' (partial)'}</span><strong>{number(hovered.point.value)}{suffix}</strong></div>,document.body)}
+   <details className="admin-data"><summary>View data</summary><dl>{points.map((point,index)=><div key={index}><dt>{point.label}{point.complete?'':' (partial)'}</dt><dd>{number(point.value)}{point.value==null?'':suffix}</dd></div>)}</dl></details>
  </>;
 }
 
@@ -174,6 +175,7 @@ function Overview(){
 
 export default function AdminDashboard(){
  const users=/^\/admin\/users\/?$/.test(location.pathname);
+ const trees=/^\/admin\/trees\/?$/.test(location.pathname);
  const [access,setAccess]=useState({loading:true});
  useEffect(()=>{
    let active=true;
@@ -191,11 +193,12 @@ export default function AdminDashboard(){
    <aside className="admin-sidebar">
      <a className="admin-brand" href="/admin" aria-label="Churp Admin"><img src="/brand/churp-logo.webp" alt="" width="110" height="50"/><strong>Admin</strong></a>
      <nav aria-label="Admin navigation">
-       <a href="/admin" aria-current={users?undefined:'page'}>Overview</a>
+       <a href="/admin" aria-current={users||trees?undefined:'page'}>Overview</a>
        <a href="/admin/users" aria-current={users?'page':undefined}>Users</a>
+       <a href="/admin/trees" aria-current={trees?'page':undefined}>Trees</a>
      </nav>
      <a className="admin-back" href="/">Back to Churp</a>
    </aside>
-   <main className="admin-main">{users?<AdminUsers/>:<Overview/>}</main>
+   <main className="admin-main">{users?<AdminUsers/>:trees?<AdminTrees Chart={Chart}/>:<Overview/>}</main>
  </div>;
 }
