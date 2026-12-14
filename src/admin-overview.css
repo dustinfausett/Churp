@@ -165,3 +165,12 @@
 
 .admin-users-table .admin-email-pending,.admin-email-pending { color:#8b2525; }
 .admin-users-table .admin-email-verified { color:#171717; }
+
+.admin-ticket-filters input,.admin-ticket-filters select { border:1px solid var(--admin-border); padding:5px 7px; border-radius:6px; background:var(--admin-sheet); color:var(--admin-ink); }
+.admin-ticket-layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:12px; align-items:start; }
+.admin-ticket-layout .form { margin:10px 0 0; }
+.admin-ticket-layout .admin-owner-history { max-height:360px; }
+.admin-ticket-events { list-style:none; padding:0; max-height:300px; overflow:auto; }
+.admin-ticket-events li { display:grid; gap:2px; border-bottom:1px solid var(--admin-border); padding:6px 0; }
+.support-list-row>span { display:grid; gap:2px; }
+@media(max-width:740px){ .admin-ticket-layout { grid-template-columns:minmax(0,1fr); } }
