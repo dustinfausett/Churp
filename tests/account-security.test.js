@@ -305,6 +305,7 @@ test('numbered support tickets keep conversations separate and follow customer r
  const {details}= (await f.ok(path,admin.cookie)).data;
  await f.ok(path,admin.cookie,'PATCH',{status:'closed',subject:details.subject,category:'Account access',assignedTo:aid,version:details.version});
  assert.equal((await f.ok(path,admin.cookie)).data.details.status,'needs_reply');
+ await f.ok(path+'/notes',admin.cookie,'POST',{body:'Confidential internal note'});
  await f.ok(path+'/replies',admin.cookie,'POST',{body:'Can you send a screenshot?'});
  assert.equal((await f.ok(path,admin.cookie)).data.details.status,'waiting_on_user');
  assert.equal((await f.ok('/support/tickets',member.cookie)).data.tickets.find(ticket=>ticket.id===first.id).unread,1);
