@@ -52,11 +52,11 @@ function Message({ message: m, own, admin, onReply, onThread, onDelete, onUrgenc
     {group.joined&&(!group.admin_only||admin)&&<button type="button" aria-label={`Reply to ${m.name}`} onClick={()=>{close();onReply(m);}}><Reply size={16}/>Reply</button>}
     {!compact&&<button type="button" onClick={()=>{close();onThread(m.reply_to||m.id);}}><MessageCircle size={16}/>Thread</button>}
     {own&&onEdit&&(m.message_kind||'chat')==='chat'&&<button type="button" aria-label="Edit message" onClick={()=>{close();onEdit(m);}}><Pencil size={16}/>Edit</button>}
+    {own&&<button type="button" className="delete-message" aria-label="Delete message" onClick={()=>setConfirmDelete(true)}><Trash2 size={16}/>Delete message</button>}
     {(own||admin)&&onUrgency&&<button type="button" aria-label={m.urgent?'Remove urgency':'Mark message urgent'} aria-pressed={!!m.urgent} onClick={()=>{close();onUrgency(m);}}><AlertCircle size={16}/>{m.urgent?'Remove urgency':'Urgent'}</button>}
     {!own&&<><ReportAction message={m} channel="nest" close={close}/><BlockMessageAction message={m} channel="nest" close={close} notify={message=>window.dispatchEvent(new CustomEvent('churp-report-notice',{detail:message}))}/></>}
-    {own&&<button type="button" className="delete-message" aria-label="Delete message" onClick={()=>setConfirmDelete(true)}><Trash2 size={16}/>Delete message</button>}
   </div>}</>;
-  return <MessageFocus disabled={!!m.deleted||!!m.decryptionError} label="Message options" showOptions={own} onActivate={openActivity} copyText={messagePreview(m)} reactions={close=><MessageReactions message={m} mode="controls" onChoose={close} onError={error=>notify(error.message,true)}/>} actions={actions} onClose={()=>setConfirmDelete(false)}>{(shortcut,options)=>
+  return <MessageFocus disabled={!!m.deleted||!!m.decryptionError} label="Message options" onActivate={openActivity} copyText={messagePreview(m)} reactions={close=><MessageReactions message={m} mode="controls" onChoose={close} onError={error=>notify(error.message,true)}/>} actions={actions} onClose={()=>setConfirmDelete(false)}>{shortcut=>
     <article className={`message ${own ? 'own' : ''} ${compact ? 'compact' : ''}`}>
     {!own && <Avatar name={m.name} id={m.avatar_id} portrait={m.avatar_style !== 'photo' ? m.avatar_choice || 'blue' : undefined} size={34} />}
     <div className="message-content"><div className="message-meta"><strong>{own ? 'You' : m.name}</strong><time dateTime={m.created_at}>{formatTime(m.created_at)}</time>{m.edited_at && !m.deleted && <small className="message-edited" title={`Edited ${new Date(m.edited_at).toLocaleString()}`}>edited</small>}{!!m.self_encrypted && !m.migrated && !m.decryptionError && !m.deleted && <span className="message-protection" title="All recipients used self-managed keys for this version of the message.">{m.edited_at ? 'E2EE when edited' : 'E2EE when sent'}</span>}{m.migrated && <small className="migrated-history-label" title="This earlier message was originally stored readable. An existing reader converted it; it does not carry a retroactive signature from its original author.">Converted by {m.signer_name || 'an existing reader'}</small>}</div>
@@ -64,7 +64,7 @@ function Message({ message: m, own, admin, onReply, onThread, onDelete, onUrgenc
         {m.reply_to && !compact && <button className="reply-preview" onClick={() => onThread(m.reply_to)}><Reply size={13} /><span><strong>{m.parent_name || 'Earlier message'}</strong>{m.parent_body?.slice(0,100) || 'View conversation'}</span></button>}
         {!!m.urgent && !m.deleted && <span className="urgent-label"><AlertCircle size={13} />Urgent</span>}{m.deleted ? <p>This message was deleted.</p> : ['document','sheet'].includes(m.message_kind) && !m.decryptionError ? <DocumentCard message={m} group={group} onOpen={onOpenActivity}/> : m.message_kind === 'poll' && !m.decryptionError ? <PollCard message={m} group={group} user={user} version={version} /> : m.message_kind === 'rsvp' && !m.decryptionError ? <RsvpEnvelope message={m} group={group} user={user} version={version} /> : m.message_kind === 'assignments' && !m.decryptionError ? <AssignmentCard message={m} group={group} user={user} version={version} /> : <><p><MessageText text={m.body}/></p>{m.files?.map(f => <Attachment key={f.id} file={f} />)}</>}
       </div>
-      <div className="message-reaction-footer"><MessageReactions message={m}/>{shortcut}{options}</div>
+      <div className="message-reaction-footer"><MessageReactions message={m}/>{shortcut}</div>
     </div>
   </article>}
   </MessageFocus>;
