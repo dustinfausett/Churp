@@ -83,3 +83,8 @@
 
 .settings-detail-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .settings-detail-toolbar .settings-support-button { margin-inline-start:auto; }
+
+.profile-name-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.profile-name-row .field { min-width:0; }
+.profile-tree-names summary { padding:8px 0; cursor:pointer; font-weight:700; color:#4e6838; }
+.profile-tree-name-fields { display:grid; gap:12px; padding-top:8px; }
