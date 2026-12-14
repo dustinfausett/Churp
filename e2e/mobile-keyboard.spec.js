@@ -72,4 +72,16 @@ test('the private composer stays at the bottom as the keyboard opens and closes'
   await page.getByRole('button',{name:'Send message',exact:true}).click();
   await expect(page.getByText('A message in Extra Large.',{exact:true})).toBeInViewport();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+
+  if (!mobile) {
+    const message=page.locator('.message-focus-target').filter({hasText:'A message in Extra Large.'});
+    await message.locator('.message-bubble').hover();
+    await page.mouse.down();
+    const options=page.getByRole('dialog',{name:'Message options'});
+    try{await expect(options).toBeVisible();}
+    finally{await page.mouse.up();}
+    const remove=options.getByRole('button',{name:'Delete message',exact:true});
+    await expect(remove).toHaveCSS('opacity','1');
+    await expect(options.locator('button[aria-label="Edit message"] + button')).toHaveAccessibleName('Delete message');
+  }
 });
