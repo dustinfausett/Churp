@@ -12,9 +12,9 @@ export function installPrivateMessages({app,db,encryption,family,transaction,ref
   db.exec(`CREATE TABLE IF NOT EXISTS private_conversation_names(
     conversation_id TEXT NOT NULL REFERENCES private_conversations(id) ON DELETE CASCADE,
     viewer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    name TEXT NOT NULL, PRIMARY KEY(conversation_id,viewer_id)
+    name TEXT NOT NULL, pending_contact INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(conversation_id,viewer_id)
   )`);
-  if(!existing)run(`INSERT INTO private_conversation_names
+  if(!existing)run(`INSERT INTO private_conversation_names(conversation_id,viewer_id,name)
     SELECT c.id,c.user_low,u.name FROM private_conversations c JOIN users u ON u.id=c.user_high
     UNION ALL SELECT c.id,c.user_high,u.name FROM private_conversations c JOIN users u ON u.id=c.user_low WHERE c.user_low<>c.user_high`);
  });
@@ -64,9 +64,10 @@ export function installPrivateMessages({app,db,encryption,family,transaction,ref
       existing=conversation(id,viewer);
       const chosen=(person)=>source?one(`SELECT ${treeDisplayName('u','?')} AS name FROM users u WHERE id=?`,source.community_id,person).name:
         one('SELECT name FROM users WHERE id=?',person).name;
-      run('INSERT INTO private_conversation_names VALUES (?,?,?)',id,viewer,chosen(peer));
-      if(!selfChat)run('INSERT INTO private_conversation_names VALUES (?,?,?)',id,peer,chosen(viewer));
+      run('INSERT INTO private_conversation_names(conversation_id,viewer_id,name) VALUES (?,?,?)',id,viewer,chosen(peer));
+      if(!selfChat)run('INSERT INTO private_conversation_names(conversation_id,viewer_id,name) VALUES (?,?,?)',id,peer,chosen(viewer));
     }
+    if(source&&!family.pairAllowed(viewer,peer))run('UPDATE private_conversation_names SET pending_contact=1 WHERE conversation_id=? AND viewer_id=?',existing.id,viewer);
     if((source||byUsername)&&family.pairAllowed(viewer,peer)&&!existing.blocked_low&&!existing.blocked_high&&!family.parentBlocked(existing)){
       const saved=one('SELECT name FROM private_conversation_names WHERE conversation_id=? AND viewer_id=?',existing.id,viewer);
       const name=saved?.name||found?.name||one('SELECT name FROM users WHERE id=?',peer).name;
@@ -159,7 +160,21 @@ export function installPrivateMessages({app,db,encryption,family,transaction,ref
  app.post('/api/private/conversations/:id/read',(req,res)=>{const c=conversation(req.params.id,req.user.id),{through,unread_token:token}=req.body;if(!Number.isSafeInteger(through)||through<0)fail(400,'Choose the last displayed message.');if(token!==undefined&&token!==null&&(typeof token!=='string'||token.length>100))fail(400,'Invalid unread marker.');const max=one('SELECT COALESCE(MAX(id),0) AS n FROM private_messages WHERE conversation_id=?',c.id).n;
    transaction(()=>{run(`UPDATE private_conversations SET ${c.user_low===req.user.id?'read_low':'read_high'}=MAX(${c.user_low===req.user.id?'read_low':'read_high'},?) WHERE id=?`,Math.min(through,max),c.id);if(Object.hasOwn(req.body,'unread_token'))run('DELETE FROM private_read_markers WHERE user_id=? AND conversation_id=? AND token=?',req.user.id,c.id,token);else run('DELETE FROM private_read_markers WHERE user_id=? AND conversation_id=?',req.user.id,c.id);});refreshUser(req.user.id);res.json({ok:true});});
  app.patch('/api/private/conversations/:id/block',(req,res)=>{const c=conversation(req.params.id,req.user.id);if(typeof req.body.blocked!=='boolean')fail(400,'Choose whether to block this conversation.');run(`UPDATE private_conversations SET ${c.user_low===req.user.id?'blocked_low':'blocked_high'}=? WHERE id=?`,Number(req.body.blocked),c.id);refreshUser(c.user_low);refreshUser(c.user_high);res.json({ok:true});});
- return {send,canReadFile:(uid,id)=>all(`SELECT c.*,pm.id AS message_id,pm.user_id,pm.intro,pm.removed_by,pm.deleted FROM private_message_files pf JOIN private_messages pm ON pm.id=pf.message_id JOIN private_conversations c ON c.id=pm.conversation_id WHERE pf.file_id=?`,id).some(c=>{
+ function saveApprovedContacts(c){
+  if(!family.pairAllowed(c.user_low,c.user_high)||family.parentBlocked(c)||c.blocked_low||c.blocked_high)return;
+  const updated=transaction(()=>{
+   const rows=all('SELECT viewer_id,name FROM private_conversation_names WHERE conversation_id=? AND pending_contact=1',c.id);
+   for(const {viewer_id,name} of rows){
+    const peer=participant(c,viewer_id);
+    run(`INSERT INTO personal_contacts(id,owner_id,name,phone,linked_user_id,created_at) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(owner_id,linked_user_id) DO NOTHING`,randomUUID(),viewer_id,name,null,peer,Date.now());
+   }
+   if(rows.length)run('UPDATE private_conversation_names SET pending_contact=0 WHERE conversation_id=?',c.id);
+   return rows;
+  });
+  for(const row of updated)refreshUser(row.viewer_id);
+ }
+ return {send,saveApprovedContacts,canReadFile:(uid,id)=>all(`SELECT c.*,pm.id AS message_id,pm.user_id,pm.intro,pm.removed_by,pm.deleted FROM private_message_files pf JOIN private_messages pm ON pm.id=pf.message_id JOIN private_conversations c ON c.id=pm.conversation_id WHERE pf.file_id=?`,id).some(c=>{
    if([c.user_low,c.user_high].includes(uid)&&!c.removed_by&&!c.deleted&&family.participantCanRead(uid,c,{intro:c.intro,user_id:c.user_id}))return true;
    return !!one('SELECT 1 FROM private_message_readers WHERE message_id=? AND user_id=?',c.message_id,uid)&&(family.viewChild(uid,c,c.user_low)||family.viewChild(uid,c,c.user_high));
  })};
