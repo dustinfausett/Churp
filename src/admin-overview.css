@@ -153,10 +153,14 @@
 .admin-tree-details div { padding:6px 9px; border:1px solid #d8dfcf; border-radius:8px; }
 .admin-tree-details dd { margin:2px 0 0; font-weight:700; }
 .admin-tree-modal { --admin-border:#d8dfcf; --admin-sheet:#fffdf6; --admin-muted:#58654b; }
-.admin-tree-options .admin-row-actions { display:grid; gap:4px; margin-top:4px; }
 .admin-owner-history { max-height:250px; overflow:auto; display:grid; gap:8px; margin:10px 0; }
 .admin-owner-history > div { background:#eef1e5; border-radius:8px; padding:8px; }
 .admin-owner-history p { white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0 0; }
 .admin-tree-compose label { display:grid; gap:4px; margin-bottom:8px; }
 .admin-tree-compose textarea { resize:vertical; }
 @media(max-width:580px) { .admin-tree-charts { grid-template-columns:1fr; } }
+
+.admin-tree-member-count { text-decoration:underline; text-underline-offset:2px; }
+.admin-tree-member-list { list-style:none; margin:0; padding:0; }
+.admin-tree-member-list a { display:grid; gap:2px; padding:8px 4px; border-bottom:1px solid #d8dfcf; }
+.admin-tree-member-list span { font-size:12px; }

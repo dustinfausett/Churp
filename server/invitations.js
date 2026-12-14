@@ -73,7 +73,7 @@ export function installInvitations({app,db,appUrl,testing,transaction,membership
     const join_request_count=all("SELECT * FROM tree_join_requests WHERE status='pending'").filter(r=>r.user_id===req.user.id||treeReviewer(req.user.id,r.community_id)).length;res.json({invitations,join_request_count});
   });
   app.get('/api/tree-join-requests',(req,res)=>{
-    const requests=all(`SELECT r.*,u.name AS requester_name,c.name AS tree_name,inviter.name AS inviter_name FROM tree_join_requests r JOIN users u ON u.id=r.user_id JOIN users inviter ON inviter.id=r.invited_by JOIN communities c ON c.id=r.community_id WHERE r.status='pending' OR r.user_id=? ORDER BY r.created_at`,req.user.id).filter(r=>r.user_id===req.user.id||treeReviewer(req.user.id,r.community_id)).map(r=>({...r,can_review:!!treeReviewer(req.user.id,r.community_id)}));res.json({requests});
+    const requests=all(`SELECT r.*,u.name AS requester_name,c.name AS tree_name,inviter.name AS inviter_name FROM tree_join_requests r JOIN users u ON u.id=r.user_id JOIN users inviter ON inviter.id=r.invited_by JOIN communities c ON c.id=r.community_id WHERE c.archived_at IS NULL AND (r.status='pending' OR r.user_id=?) ORDER BY r.created_at`,req.user.id).filter(r=>r.user_id===req.user.id||treeReviewer(req.user.id,r.community_id)).map(r=>({...r,can_review:!!treeReviewer(req.user.id,r.community_id)}));res.json({requests});
   });
   app.post('/api/tree-join-requests/:id/review',limited,(req,res)=>{
     const r=one('SELECT * FROM tree_join_requests WHERE id=?',req.params.id);if(!r||!treeReviewer(req.user.id,r.community_id))fail(403,'A Tree or Branch admin must review this request.');

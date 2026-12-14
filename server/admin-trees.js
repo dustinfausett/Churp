@@ -5,10 +5,10 @@ const iso=time=>new Date(time).toISOString();
 const fields={
   name:'text',owner:'text',created:'date',members:'number',active:'number',
   participation:'number',messages:'number',lastActivity:'date',branches:'number',
-  nests:'number',activeNests:'number',status:'exact',
+  nests:'number',activeNests:'number',
 };
 
-export function installAdminTrees({app,db,isPlatformAdmin}){
+export function installAdminTrees({app,db,isPlatformAdmin,transaction,refresh}){
   db.exec(`
     CREATE TABLE IF NOT EXISTS admin_tree_dashboard_config(id INTEGER PRIMARY KEY CHECK(id=1), started_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS admin_nest_creations(
@@ -67,10 +67,10 @@ export function installAdminTrees({app,db,isPlatformAdmin}){
         substr(usage.lastActivity,1,10) AS lastActivity,
         (SELECT COUNT(*) FROM subcommunities b WHERE b.community_id=c.id) AS branches,
         (SELECT COUNT(*) FROM groups g WHERE g.community_id=c.id) AS nests,
-        coalesce(usage.activeNests,0) AS activeNests,
-        CASE WHEN c.archived_at IS NULL THEN 'Open' ELSE 'Archived' END AS status
+        coalesce(usage.activeNests,0) AS activeNests,c.archived_at AS archivedAt
       FROM communities c JOIN users u ON u.id=c.owner_id
       LEFT JOIN usage ON usage.community_id=c.id LEFT JOIN admin_tree_creations t ON t.tree_id=c.id
+      WHERE c.archived_at IS ${req.query.view==='archived'?'NOT NULL':'NULL'}
     ), directory AS (
       SELECT *,CASE WHEN members>0 THEN round(100.0*active/members,1) END AS participation FROM counts
     )`;
@@ -80,6 +80,26 @@ export function installAdminTrees({app,db,isPlatformAdmin}){
     const rows=db.prepare(`${directory} SELECT * FROM directory ${where}
       ORDER BY ${sort} IS NULL,${sort} COLLATE NOCASE ${direction},id LIMIT ? OFFSET ?`).all(...params,size,(page-1)*size);
     res.json({rows,total,page,size});
+  });
+  app.get('/api/admin/trees/:id/members',admin,(req,res)=>{
+    const tree=db.prepare('SELECT id FROM communities WHERE id=?').get(req.params.id);
+    if(!tree)return res.status(404).json({error:'This Tree is no longer available.'});
+    const members=db.prepare(`SELECT u.id,u.name,u.username,m.role FROM community_members m
+      JOIN users u ON u.id=m.user_id WHERE m.community_id=? AND u.deleted_at IS NULL
+      ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,u.name COLLATE NOCASE,u.id`).all(tree.id);
+    res.json({members});
+  });
+  app.post('/api/admin/trees/:id/archive',admin,(req,res)=>{
+    const tree=db.prepare('SELECT id,archived_at FROM communities WHERE id=?').get(req.params.id);
+    if(!tree)return res.status(404).json({error:'This Tree is no longer available.'});
+    if(!tree.archived_at){
+      transaction(()=>{
+        db.prepare('UPDATE communities SET archived_at=? WHERE id=? AND archived_at IS NULL').run(Date.now(),tree.id);
+        db.prepare('UPDATE users SET last_community_id=NULL WHERE last_community_id=?').run(tree.id);
+      });
+      refresh(tree.id);
+    }
+    res.json({archived:true});
   });
   app.get('/api/admin/trees/:id/statistics',admin,(req,res)=>{
     const row=db.prepare(`SELECT c.id,c.name,c.description,u.name AS owner,c.archived_at AS archivedAt,

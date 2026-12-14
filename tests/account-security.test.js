@@ -198,4 +198,15 @@ test('admin Tree stats and support share one authorized ticket with its owner',a
  assert.equal(shared.messages.at(-1).body,'Yes, please.');
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM support_tickets').get().n,1);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM support_ticket_messages WHERE contents LIKE '%Yes, please.%'").get().n,0);
+ assert.equal((await f.req('/admin/trees/support-tree/members',owner.cookie)).status,403);
+ const members=(await f.ok('/admin/trees/support-tree/members',operator.cookie)).data.members;
+ assert.deepEqual(members,[{id:ownerId,name:'trees_support_owner',username:'trees_support_owner',role:'owner'}]);
+ assert.equal((await f.ok(`/admin/users?id=${ownerId}`,operator.cookie)).data.total,1);
+ assert.equal((await f.req('/admin/trees/support-tree/archive',owner.cookie,'POST',{})).status,403);
+ await f.ok('/admin/trees/support-tree/archive',operator.cookie,'POST',{});
+ assert.equal((await f.ok('/admin/trees',operator.cookie)).data.total,0);
+ assert.equal((await f.ok('/admin/trees?view=archived',operator.cookie)).data.rows[0].id,'support-tree');
+ assert.equal((await f.ok('/communities',owner.cookie)).data.communities.length,0);
+ assert.equal((await f.req('/groups/support-nest/messages',owner.cookie)).status,404);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE group_id='support-nest'").get().n,1);
 });

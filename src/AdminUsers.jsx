@@ -1,6 +1,6 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {OwnerSupport} from './AdminTrees';
-import {createPortal} from 'react-dom';
+import AdminRowOptions from './AdminRowOptions';
 import {api,patch,post} from './api';
 
 const columns=[
@@ -67,48 +67,11 @@ function EditableCell({user,field,onSave}){
 }
 
 function UserOptions({user,open,onToggle,onClose,onReset,onDelete,onSupport,archived=false}){
-  const trigger=useRef(null),popup=useRef(null),id=useId();
-  const [position,setPosition]=useState(null);
-  function toggle(){
-    if(!open){
-      const box=trigger.current.getBoundingClientRect();
-      setPosition({left:Math.max(8,Math.min(box.right-160,window.innerWidth-168)),
-        top:box.bottom+4,above:box.bottom+100>window.innerHeight,aboveTop:box.top-4});
-    }
-    onToggle();
-  }
-  useEffect(()=>{
-    if(!open)return;
-    function outside(event){
-      if(!trigger.current?.contains(event.target)&&!popup.current?.contains(event.target))onClose();
-    }
-    function key(event){
-      if(event.key==='Escape'){onClose();trigger.current?.focus();}
-    }
-    function reposition(){onClose();}
-    document.addEventListener('pointerdown',outside);
-    document.addEventListener('keydown',key);
-    window.addEventListener('resize',reposition);
-    window.addEventListener('scroll',reposition,true);
-    return()=>{
-      document.removeEventListener('pointerdown',outside);
-      document.removeEventListener('keydown',key);
-      window.removeEventListener('resize',reposition);
-      window.removeEventListener('scroll',reposition,true);
-    };
-  },[open,onClose]);
-  useEffect(()=>{if(open)popup.current?.querySelector('button')?.focus({preventScroll:true});},[open]);
-  return <>
-    <button ref={trigger} type="button" aria-expanded={open} aria-controls={open?id:undefined}
-      aria-label={`Options for ${user.name}`} onClick={toggle}>Options</button>
-    {open&&position&&createPortal(<div ref={popup} id={id} className="admin-user-options"
-      style={{left:position.left,top:position.above?position.aboveTop:position.top,transform:position.above?'translateY(-100%)':undefined}}
-      onBlur={event=>{if(event.relatedTarget&&!popup.current?.contains(event.relatedTarget)&&event.relatedTarget!==trigger.current)onClose();}}>
-      {!archived&&<button type="button" onClick={onReset}>Password Reset</button>}
-      {!archived&&<button type="button" onClick={onSupport}>Support conversation</button>}
-      {(archived||user.access!=='Platform admin')&&<button type="button" onClick={onDelete}>{archived?'Delete Forever':'Delete Account'}</button>}
-    </div>,document.body)}
-  </>;
+  return <AdminRowOptions name={user.name} open={open} onToggle={onToggle} onClose={onClose}>
+    {!archived&&<button type="button" onClick={onReset}>Password Reset</button>}
+    {!archived&&<button type="button" onClick={onSupport}>Support conversation</button>}
+    {(archived||user.access!=='Platform admin')&&<button type="button" onClick={onDelete}>{archived?'Delete Forever':'Delete Account'}</button>}
+  </AdminRowOptions>;
 }
 
 function DeleteAccount({user,onClose,onDeleted}){
@@ -206,12 +169,17 @@ function AdminRightsCell({user,onSave}){
 }
 
 function ActiveUsers({onArchive}){
-  const [fields,setFields]=useState({}),[page,setPage]=useState(1),[size,setSize]=useState(25);
-  const [order,setOrder]=useState({sort:'signup',direction:'desc'}),[optional,setOptional]=useState([]);
+  const initialUser=new URLSearchParams(window.location.search).get('user');
+  const [fields,setFields]=useState(()=>initialUser?{id:initialUser}:{}),[page,setPage]=useState(1),[size,setSize]=useState(25);
+  const [order,setOrder]=useState({sort:'signup',direction:'desc'}),[optional,setOptional]=useState(()=>initialUser?['id']:[]);
   const [result,setResult]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(true);
   const [help,setHelp]=useState(null),[deletion,setDeletion]=useState(null),[menu,setMenu]=useState(null);
   const [supportUser,setSupportUser]=useState(null);
   const [refresh,setRefresh]=useState(0),[notice,setNotice]=useState(null);
+  function clearUserLink(){
+    if(!initialUser)return;
+    const url=new URL(window.location.href);url.searchParams.delete('user');history.replaceState({},'',url);
+  }
   function saved(message,id,changes){
     setNotice(message);
     if(changes)setResult(previous=>previous&&({...previous,rows:previous.rows.map(row=>row.id===id?{...row,...changes}:row)}));
@@ -229,7 +197,7 @@ function ActiveUsers({onArchive}){
     return()=>{current=false;clearTimeout(timer);};
   },[search,refresh]);
   const visible=columns.filter(([key],i)=>i<8||optional.includes(key));
-  const change=(key,value)=>{setPage(1);setFields(previous=>({...previous,[key]:value}));};
+  const change=(key,value)=>{if(key==='id')clearUserLink();setPage(1);setFields(previous=>({...previous,[key]:value}));};
   const sort=key=>{setPage(1);setOrder(previous=>({sort:key,direction:previous.sort===key&&previous.direction==='asc'?'desc':'asc'}));};
   const pages=result?Math.max(1,Math.ceil(result.total/result.size)):1;
   return <>
@@ -240,7 +208,7 @@ function ActiveUsers({onArchive}){
     <section className="admin-panel admin-user-directory" aria-label="User directory" aria-busy={loading}>
       <div className="admin-users-tools">
         <strong role="status">{loading?'Updating users…':error?'User total unavailable':result?`${count.format(result.total)} matching ${result.total===1?'user':'users'}`:''}</strong>
-        <button type="button" onClick={()=>{setFields({});setPage(1);}}>Clear searches</button>
+        <button type="button" onClick={()=>{clearUserLink();setFields({});setPage(1);}}>Clear searches</button>
         <details><summary>Columns</summary><div>{columns.slice(8).map(([key,name])=><label key={key}>
           <input type="checkbox" checked={optional.includes(key)} onChange={e=>{
             const checked=e.target.checked;
