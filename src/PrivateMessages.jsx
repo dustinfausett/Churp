@@ -1,4 +1,4 @@
-import SupportConversation,{supportConversationId} from './SupportConversation';
+import SupportConversation,{isSupportConversation,supportConversationId,supportStatusLabel} from './SupportConversation';
 import './support-conversation.css';
 import ChatImage from './ChatImage';
 import useConversationHistory from './useConversationHistory';
@@ -25,8 +25,8 @@ import UnreadEgg from './UnreadEgg';
 import PhoneDrafts from './PhoneDrafts';
 import ComposeMessage from './ComposeMessage';
 export default function PrivateMessages({user,version,conversationId,onConversation,onEditContact,compose,onCompose,notify}){
- const [support,setSupport]=useState(null);
- const supportSelected=conversationId===supportConversationId;
+ const [support,setSupport]=useState([]);
+ const supportSelected=isSupportConversation(conversationId);
  const [readReceipt,setReadReceipt]=useState(null);
  const [loadedConversation,setLoadedConversation]=useState(null);
  const decryptedPage=useRef(new Map());
@@ -37,7 +37,7 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  const latest = messages.at(-1);
  const {viewport, history: historyContent, scrollHandlers, jumpToLatest, preservePositionOnPrepend} =
    useConversationHistory(channel === 'churp' ? conversationId : null, latest?.id, latest?.user_id === user.id);
- const refreshSupport=()=>api('/support/conversation').then(setSupport).catch(()=>{});
+ const refreshSupport=()=>api('/support/tickets').then(result=>setSupport(result.tickets)).catch(()=>{});
  useEffect(()=>{void refreshSupport();},[version,conversationId]);
  const refresh=()=>setRevision(n=>n+1),current=list.find(c=>c.id===conversationId);
  useEffect(()=>{let active=true;api('/private/conversations').then(r=>{if(active)setList(r.conversations);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[version,revision,conversationId]);
@@ -118,11 +118,13 @@ export default function PrivateMessages({user,version,conversationId,onConversat
  <button type="button" className={`private-row private-self-notes ${selfChat?.id===conversationId?'selected':''}`} aria-label="Open Notes to self" onClick={async()=>{if(selfChat)onConversation(selfChat.id);else try{await start({self:true});}catch{}}}><Avatar name={user.name} id={user.avatar_id} portrait={user.avatar_style!=='photo'?user.avatar_choice:undefined}/><span className="private-row-copy"><strong>Notes to self</strong><small>{user.family?.protected?'Notes and reminders · parent-supervised':'Your notes, uploads and reminders'}</small></span>{!!selfChat?.unread&&<span className="private-count">{selfChat.unread}</span>}</button>
  <button className="button primary private-compose" onClick={()=>onCompose({kind:'menu'})}><Plus size={18}/>Compose</button>
  <section className="private-chat-section" aria-label="Pinned conversations"><h2><Pin size={14}/>Pinned</h2>{pinned.map(conversationRow)}{!pinned.length&&<p className="small-text muted private-pin-hint">Pin a chat from its options to keep it here.</p>}</section>
- <section className="private-chat-section" aria-label="Other conversations"><h2>Conversations</h2>{support?.exists&&<button type="button" className="support-list-row" aria-current={supportSelected?'page':undefined}
-   onClick={()=>onConversation(supportConversationId)}><strong>Churp Support</strong>
-   {support.unread>0&&<small>{support.unread} unread</small>}</button>}
-   {unpinned.map(conversationRow)}{!others.length&&!support?.exists&&<div className="personal-empty"><NavigationArt kind="messages"/><p>Your private conversations will appear here.</p></div>}</section></section>
- {supportSelected&&<SupportConversation version={version} onBack={()=>onConversation(null)} onRead={refreshSupport}/>}
+ <section className="private-chat-section" aria-label="Other conversations"><h2>Conversations</h2>{support.map(ticket=><button key={ticket.id} type="button" className="support-list-row"
+   aria-current={conversationId===supportConversationId(ticket.id)?'page':undefined} onClick={()=>onConversation(supportConversationId(ticket.id))}>
+   <span><strong>Churp Support #{ticket.number}</strong><small>{ticket.subject}</small></span>
+   <small>{ticket.unread>0?`${ticket.unread} unread · `:''}{supportStatusLabel(ticket.status)}</small>
+ </button>)}
+   {unpinned.map(conversationRow)}{!others.length&&!support.length&&<div className="personal-empty"><NavigationArt kind="messages"/><p>Your private conversations will appear here.</p></div>}</section></section>
+ {supportSelected&&<SupportConversation key={conversationId} conversationId={conversationId} version={version} onBack={()=>onConversation(null)} onRead={refreshSupport}/>}
  {conversationId&&!supportSelected&&<section className="private-chat">
  <ConversationHeader key={conversationId} name={current?.user_low===current?.user_high&&current?'Notes to self':current?.name||'Private conversation'}
    backLabel="Back to private conversations" onBack={()=>onConversation(null)} sharedItems={<button type="button" className="chat-landing-nest" aria-label="Open shared items" onClick={()=>setSharedOpen(true)}><span className="landing-nest-scene"><Bird className="resident-bird" birdId={user.bird_id}/><LandingNest/></span></button>}>

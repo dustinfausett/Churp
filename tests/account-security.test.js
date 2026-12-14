@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { installSupport } from '../server/support.js';
 import { mkdtempSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -278,4 +280,71 @@ test('legacy accounts can complete missing names and preserve their display name
  const loggedIn=(await f.ok('/auth/login',null,'POST',{username:'legacy_name_prompt',password:'Initial account password!'})).data.user;
  assert.equal(loggedIn.first_name,'Legacy');
  assert.equal(loggedIn.last_name,'Person');
+});
+
+test('numbered support tickets keep conversations separate and follow customer reply status transitions',async t=>{
+ const f=await fixture(t,false),member=await f.register('ticket_queue_member'),other=await f.register('ticket_queue_other'),admin=await f.register('ticket_queue_admin');
+ const db=f.runtime.db,uid=member.data.user.id,aid=admin.data.user.id;
+ db.prepare('INSERT INTO report_reviewers VALUES (?)').run(aid);
+ db.prepare("INSERT INTO communities(id,name,owner_id) VALUES ('ticket-tree','Ticket customer Tree',?)").run(uid);
+ db.prepare("INSERT INTO community_members VALUES ('ticket-tree',?,'owner')").run(uid);
+ assert.equal((await f.req('/support/tickets',other.cookie,'POST',{subject:'Invalid scope',body:'Private',treeId:'ticket-tree'})).status,400);
+ const create=(subject,body,treeId)=>f.ok('/support/tickets',member.cookie,'POST',{subject,body,treeId});
+ const first=(await create('Login trouble','Issue one','ticket-tree')).data.ticket;
+ const second=(await create('Calendar issue','Issue two')).data.ticket;
+ assert.notEqual(first.id,second.id);
+ assert.equal(second.number,first.number+1);
+ assert.equal(first.status,'needs_reply');
+ assert.equal((await f.ok('/support/tickets',member.cookie)).data.tickets.length,2);
+ const read=id=>`/support/tickets/${id}/messages`;
+ assert.equal((await f.req(read(first.id),other.cookie)).status,404);
+ assert.equal((await f.ok(read(second.id),member.cookie)).data.messages[0].body,'Issue two');
+ assert.equal((await f.req('/admin/tickets',member.cookie)).status,403);
+ assert.equal((await f.ok('/admin/tickets?status=needs_reply&q=login',admin.cookie)).data.total,1);
+ const path=`/admin/tickets/${first.id}`;
+ async function status(value){
+   const {details}=(await f.ok(path,admin.cookie)).data;
+   await f.ok(path,admin.cookie,'PATCH',{status:value,subject:details.subject,category:'Account access',assignedTo:aid,version:details.version});
+ }
+ await f.ok(path+'/notes',admin.cookie,'POST',{body:'Confidential internal note'});
+ await f.ok(path+'/replies',admin.cookie,'POST',{body:'Can you send a screenshot?'});
+ assert.equal((await f.ok('/support/tickets',member.cookie)).data.tickets.find(ticket=>ticket.id===first.id).unread,1);
+ await status('waiting_on_user');
+ await f.ok(read(first.id),member.cookie,'POST',{body:'I sent the screenshot.'});
+ assert.equal((await f.ok(path,admin.cookie)).data.details.status,'in_progress');
+ await status('closed');
+ await f.ok(read(first.id),member.cookie,'POST',{body:'This issue is back.'});
+ const reprised=(await f.ok(path,admin.cookie)).data;
+ assert.equal(reprised.details.status,'needs_reply');
+ assert.equal(reprised.details.assigned_to,aid);
+ assert.equal(reprised.notes[0].body,'Confidential internal note');
+ const userView=(await f.ok(read(first.id),member.cookie)).data;
+ assert.equal(userView.ticketInfo.number,first.number);
+ assert.equal(userView.messages.length,4);
+ assert.equal('notes' in userView,false);
+});
+
+test('the multi-ticket migration preserves old ticket IDs and message foreign keys',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'churp-ticket-migration-')),db=new DatabaseSync(':memory:');
+ t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true});});
+ db.exec(`
+   PRAGMA foreign_keys=ON;
+   CREATE TABLE users(id TEXT PRIMARY KEY);
+   INSERT INTO users VALUES ('member');
+   CREATE TABLE support_tickets(
+     id TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+     tree_id TEXT,status TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,user_read_through INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE TABLE support_ticket_messages(
+     id INTEGER PRIMARY KEY,message_id TEXT NOT NULL UNIQUE,ticket_id TEXT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+     sender TEXT NOT NULL,agent_id TEXT,contents TEXT NOT NULL,created_at INTEGER NOT NULL
+   );
+   INSERT INTO support_tickets VALUES ('legacy-id','member',NULL,'open',1,2,0);
+ `);
+ installSupport({app:{get(){},post(){},patch(){}},db,dataDir:dir});
+ assert.equal(db.prepare("SELECT number FROM support_tickets WHERE id='legacy-id'").get().number,1);
+ db.exec(`INSERT INTO support_tickets(id,user_id,subject,created_at,updated_at) VALUES ('second-id','member','New issue',3,3);
+   INSERT INTO support_ticket_messages VALUES (1,'original-message','legacy-id','user',NULL,'fixture',1);`);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM support_tickets WHERE user_id='member'").get().n,2);
+ assert.equal(db.prepare("PRAGMA foreign_key_check('support_ticket_messages')").all().length,0);
 });

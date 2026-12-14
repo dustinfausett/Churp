@@ -251,7 +251,7 @@ export function createApp(options = {}) {
     now:options.testing&&options.reportsNow?options.reportsNow:Date.now,autoArchive:!(options.testing&&options.reportsAutoArchive===false)});
   accountSecurity.adminPasswordReset(reports.isPlatform);
   const support=installSupport({app,db,dataDir,isPlatformAdmin:reports.isPlatform,family,refreshUser,transaction,testing:options.testing,
-    notifySupport:id=>notifyDevice(id,{title:'Churp Support',body:'You have a new support message.',url:'/?conversation=support'})});
+    notifySupport:(id,ticket)=>notifyDevice(id,{title:'Churp Support',body:'You have a new support message.',url:`/?conversation=support&ticket=${encodeURIComponent(ticket)}`})});
   installAdminTrees({app,db,isPlatformAdmin:reports.isPlatform,transaction,refresh});
   const adminOverview=installAdminOverview({app,db,isPlatformAdmin:reports.isPlatform,sessionAge:SESSION_AGE});
   app.use('/api',(req,res,next)=>{
