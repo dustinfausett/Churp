@@ -79,7 +79,7 @@ function ProfileScreen({user,trees,onSave,onDone,notify}){
     <div className="profile-picture-preview"><Avatar name={previewName} id={avatarId} portrait={style==='portrait' ? choice : undefined} size={86}/><div><strong>Your profile picture</strong><p>People see this beside your messages.</p></div></div>
     <div className="profile-name-row">
       <Field label="First Name" name="first_name" autoComplete="given-name" value={first} onChange={e=>setFirst(e.target.value)} maxLength={80}/>
-      <Field label="Last Name" name="last_name" autoComplete="family-name" value={last} onChange={e=>setLast(e.target.value)} maxLength={80}/>
+      <Field label="Last Name" name="last_name" autoComplete="family-name" required={!!user.last_name} value={last} onChange={e=>setLast(e.target.value)} maxLength={80}/>
     </div>
     <Field label="Default Display Name" name="display_name" autoComplete="nickname" value={name} onChange={e=>setName(e.target.value)} maxLength={80}
       hint="Optional. If blank, Churp shows your first name, plus your last name if you’re an adult."/>

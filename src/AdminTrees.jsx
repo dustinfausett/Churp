@@ -5,7 +5,7 @@ import AdminRowOptions from './AdminRowOptions';
 
 const periods=['day','week','month','year'];
 const columns=[
-  ['name','Tree name','Search'],['owner','Owner','Search'],['created','Created','Date or range'],
+  ['name','Tree name','Search'],['ownerFirst','First Name','Search'],['ownerLast','Last Name','Search'],['created','Created','Date or range'],
   ['members','Members','Count or range'],['active','Active members','Count or range'],
   ['participation','Participation','Percent or range'],['messages','Messages sent','Count or range'],
   ['lastActivity','Last activity','Date or range'],['branches','Branches','Count or range'],['nests','Nests','Count or range'],
@@ -13,6 +13,7 @@ const columns=[
 ];
 const number=new Intl.NumberFormat('en-US');
 const date=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'America/Denver'});
+function ownerName(tree){return [tree.ownerFirst,tree.ownerLast].filter(Boolean).join(' ')||(tree.ownerUsername?`@${tree.ownerUsername}`:'—');}
 function label(value){return value[0].toUpperCase()+value.slice(1);}
 function value(row,key){
   const item=row[key];
@@ -40,7 +41,7 @@ function TreeStatistics({tree,initialPeriod,onClose,Chart}){
     <Period value={period} onChange={setPeriod}/>
     {error?<p role="alert">{error}</p>:!data?<p role="status">Loading statistics…</p>:<>
       <dl className="admin-tree-details">
-        <div><dt>Owner</dt><dd>{data.tree.owner}</dd></div>
+        <div><dt>Owner</dt><dd>{ownerName(data.tree)}</dd></div>
         <div><dt>Created</dt><dd>{data.tree.createdAt?date.format(data.tree.createdAt):'Date unavailable'}</dd></div>
         <div><dt>Members</dt><dd>{number.format(data.tree.members)}</dd></div>
         <div><dt>Branches</dt><dd>{number.format(data.tree.branches)}</dd></div>
@@ -184,7 +185,7 @@ export default function AdminTrees({Chart}){
           <td><AdminRowOptions name={tree.name} open={menu===tree.id}
             onToggle={()=>setMenu(menu===tree.id?null:tree.id)} onClose={()=>setMenu(null)}>
             <button type="button" onClick={()=>open(tree,'statistics')}>Statistics</button>
-            {tree.ownerAvailable===1&&<button type="button" onClick={()=>open(tree,'message')}>Message</button>}
+            {tree.ownerAvailable===1&&<button type="button" onClick={()=>open({...tree,owner:ownerName(tree)},'message')}>Message</button>}
             {!archived&&<button type="button" onClick={()=>open(tree,'archive')}>Archive</button>}
           </AdminRowOptions></td>
         </tr>)}

@@ -11,7 +11,7 @@ test('documents, sheets, shared links, today and pet preferences',async({page},i
     });
   }
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const registered=await page.request.post('/api/auth/register',{data:{birth_date:'1990-01-01',username:`docs_${randomUUID().slice(0,8)}`,name:'Document tester',password:'Browser document testing!'}});expect(registered.status()).toBe(201);
+  const registered=await page.request.post('/api/auth/register',{data:{birth_date:'1990-01-01',username:`docs_${randomUUID().slice(0,8)}`,first_name:'Document',last_name:'Tester',display_name:'Document tester',password:'Browser document testing!'}});expect(registered.status()).toBe(201);
   const tree=(await(await page.request.post('/api/communities',{data:{name:'Shared Tree'}})).json()).community;
   const nest=(await(await page.request.post(`/api/communities/${tree.id}/circles`,{data:{name:'Planning Nest'}})).json()).group;
   await page.goto(`/?community=${tree.id}&group=${nest.id}`);

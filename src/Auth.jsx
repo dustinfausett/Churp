@@ -32,7 +32,7 @@ export default function Auth({ onLogin, config }) {
         {signup && <Field label="Date of birth" name="birth_date" type="date" autoComplete="bday" max={new Date().toISOString().slice(0,10)} hint="Private. Under 18? A linked parent is required before you can continue." required/>}
         {signup&&<>
           <Field label="First name" name="first_name" autoComplete="given-name" required maxLength={80}/>
-          <Field label="Last name" name="last_name" autoComplete="family-name" maxLength={80}/>
+          <Field label="Last name" name="last_name" autoComplete="family-name" required maxLength={80}/>
           <Field label="Display name" name="display_name" autoComplete="nickname" maxLength={80}
             hint="Optional. Churp uses your first name by default and includes your last name if you’re an adult."/>
         </>}

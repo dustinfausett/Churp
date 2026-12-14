@@ -1,6 +1,7 @@
+import AccountNameSetup,{needsAccountName} from './AccountNameSetup';
 import React,{useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {api} from './api';
+import {api,post} from './api';
 import AdminTrees from './AdminTrees';
 import AdminUsers from './AdminUsers';
 import './admin-overview.css';
@@ -179,7 +180,7 @@ export default function AdminDashboard(){
  const [access,setAccess]=useState({loading:true});
  useEffect(()=>{
    let active=true;
-   api('/admin/access').then(()=>{if(active)setAccess({allowed:true});})
+   api('/admin/access').then(user=>{if(active)setAccess({allowed:true,user});})
      .catch(error=>{if(active)setAccess({error});});
    return()=>{active=false;};
  },[]);
@@ -189,6 +190,8 @@ export default function AdminDashboard(){
      <a href="/">{access.error.status===401?'Sign in to Churp':'Back to Churp'}</a>
    </>}
  </main>;
+ if(needsAccountName(access.user))return <AccountNameSetup user={access.user}
+   onSaved={user=>setAccess({allowed:true,user})} onLogout={async()=>{await post('/auth/logout');location.assign('/');}}/>;
  return <div className="admin-shell">
    <aside className="admin-sidebar">
      <a className="admin-brand" href="/admin" aria-label="Churp Admin"><img src="/brand/churp-logo.webp" alt="" width="110" height="50"/><strong>Admin</strong></a>
