@@ -304,6 +304,10 @@ export function openDatabase(path) {
     name TEXT NOT NULL,phone TEXT,linked_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
     created_at INTEGER NOT NULL,UNIQUE(owner_id,phone),UNIQUE(owner_id,linked_user_id)
   );
+  CREATE TABLE IF NOT EXISTS contact_birthdays(
+    contact_id TEXT PRIMARY KEY REFERENCES personal_contacts(id) ON DELETE CASCADE,
+    birthday TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS birdhouses(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS birdhouse_contacts(birdhouse_id TEXT REFERENCES birdhouses(id) ON DELETE CASCADE,contact_id TEXT REFERENCES personal_contacts(id) ON DELETE CASCADE,PRIMARY KEY(birdhouse_id,contact_id));
   CREATE TABLE IF NOT EXISTS private_conversations (
