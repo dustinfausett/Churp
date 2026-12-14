@@ -3,7 +3,7 @@ import {previewProof} from '../shared/notification-previews.js';
 import {randomUUID} from 'node:crypto';
 import {rateLimit} from 'express-rate-limit';
 import * as enc from '../shared/encryption.js';
-export function installPrivateMessages({app,db,encryption,family,transaction,refreshUser,group,groupAdmin,testing,notifyPrivate,notifyIntro}){
+export function installPrivateMessages({app,db,encryption,family,transaction,refreshUser,group,groupAdmin,testing,notifyPrivate,notifyIntro,supportUnread=()=>0}){
  const one=(s,...a)=>db.prepare(s).get(...a),all=(s,...a)=>db.prepare(s).all(...a),run=(s,...a)=>db.prepare(s).run(...a);
  const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
  const limited=rateLimit({windowMs:60000,limit:testing?10000:1200,keyGenerator:req=>req.user.id,message:{error:'Please wait before sending more private messages.'}});
@@ -27,7 +27,7 @@ export function installPrivateMessages({app,db,encryption,family,transaction,ref
  app.get('/api/private/conversations',(req,res)=>{const list=all(`SELECT c.*,pins.position AS pin_position,(SELECT token FROM private_read_markers WHERE user_id=? AND conversation_id=c.id) AS unread_token,${peopleFields.replace('u.id,','u.id AS peer_id,')},(SELECT MAX(pm.id) FROM private_messages pm WHERE pm.conversation_id=c.id) AS latest_id,
     (SELECT COUNT(*) FROM private_messages pm WHERE pm.conversation_id=c.id AND (pm.user_id<>? OR c.user_low=c.user_high) AND pm.deleted=0 AND pm.removed_by IS NULL AND pm.id>CASE WHEN c.user_low=? THEN c.read_low ELSE c.read_high END) AS unread
     FROM private_conversations c LEFT JOIN private_conversation_pins pins ON pins.conversation_id=c.id AND pins.user_id=? JOIN users u ON u.id=CASE WHEN c.user_low=? THEN c.user_high ELSE c.user_low END WHERE c.user_low=? OR c.user_high=? ORDER BY latest_id DESC,c.created_at DESC`,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id,req.user.id);
-   res.json({conversations:list.map(c=>({...c,unread:(!family.pairAllowed(c.user_low,c.user_high)||family.parentBlocked(c)||c.blocked_low||c.blocked_high)?0:Math.max(c.unread,Number(!!c.unread_token)),marked_unread:!!c.unread_token,inactive:!!one('SELECT 1 FROM users WHERE id IN (?,?) AND deleted_at IS NOT NULL',c.user_low,c.user_high),supervised:family.supervised(c),approval_required:!family.pairAllowed(c.user_low,c.user_high),parent_blocked:family.parentBlocked(c),hidden_by_parent:family.parentBlocked(c,req.user.id),can_introduce:family.introAllowed(req.user.id,c)}))});});
+   res.json({support_unread:supportUnread(req.user.id),conversations:list.map(c=>({...c,unread:(!family.pairAllowed(c.user_low,c.user_high)||family.parentBlocked(c)||c.blocked_low||c.blocked_high)?0:Math.max(c.unread,Number(!!c.unread_token)),marked_unread:!!c.unread_token,inactive:!!one('SELECT 1 FROM users WHERE id IN (?,?) AND deleted_at IS NOT NULL',c.user_low,c.user_high),supervised:family.supervised(c),approval_required:!family.pairAllowed(c.user_low,c.user_high),parent_blocked:family.parentBlocked(c),hidden_by_parent:family.parentBlocked(c,req.user.id),can_introduce:family.introAllowed(req.user.id,c)}))});});
  app.get('/api/private/conversations/:id/roster',async(req,res)=>res.json(await roster(checked(req),req.user.id)));
  app.patch('/api/private/conversations/:id/pin',limited,(req,res)=>{
    const c=conversation(req.params.id,req.user.id),{pinned,pin_position:position}=req.body;

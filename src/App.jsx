@@ -95,7 +95,7 @@ export default function App() {
         if(account.user.family?.needs_setup)return;
         const [list, inbox, privateList, texts] = await Promise.all([api('/communities'),api('/invitations'),api('/private/conversations'),api('/sms/unread')]);
         if (!active) return;
-        setCommunities(list.communities); setUser(account.user); setInvitationCount(inbox.invitations.length+(inbox.join_request_count||0));setSmsUnread(texts.unread);setPrivateUnread(privateList.conversations.reduce((n,c)=>n+c.unread,0)+texts.unread);
+        setCommunities(list.communities); setUser(account.user); setInvitationCount(inbox.invitations.length+(inbox.join_request_count||0));setSmsUnread(texts.unread);setPrivateUnread(privateList.conversations.reduce((n,c)=>n+c.unread,0)+texts.unread+(privateList.support_unread||0));
         let cid = view.cid;
         if (!cid) cid = list.communities.find(c => c.id === account.user.last_community_id)?.id || list.communities[0]?.id;
         if (cid && !list.communities.some(c => c.id === cid)) cid = list.communities[0]?.id;

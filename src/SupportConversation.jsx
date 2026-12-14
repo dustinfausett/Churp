@@ -10,7 +10,7 @@ export default function SupportConversation({version,onBack,onRead}){
   const [messages,setMessages]=useState([]),[body,setBody]=useState(''),[more,setMore]=useState(false);
   const [error,setError]=useState(null),[loading,setLoading]=useState(true),[sending,setSending]=useState(false);
   const latest=messages.at(-1);
-  const {viewport,history,scrollHandlers,preservePositionOnPrepend}=useConversationHistory('support',latest?.id,latest?.sender==='user');
+  const {viewport,history,scrollHandlers,preservePositionOnPrepend,jumpToLatest}=useConversationHistory('support',latest?.id,latest?.sender==='user');
   useEffect(()=>{
     let active=true;
     api('/support/messages').then(result=>{
@@ -48,7 +48,9 @@ export default function SupportConversation({version,onBack,onRead}){
     finally{setSending(false);}
   }
   return <section className="private-chat churp-support-chat">
-    <ConversationHeader name="Churp Support" backLabel="Back to conversations" onBack={onBack}/>
+    <ConversationHeader name="Churp Support" backLabel="Back to conversations" onBack={onBack}>
+      {close=><button type="button" onClick={()=>{close();jumpToLatest();}}>Jump to latest</button>}
+    </ConversationHeader>
     <div className="private-chat-notices"><p className="info-banner">This conversation is shared with the Churp Support team.</p>
       {error&&<p role="alert" className="error-banner">{error}</p>}</div>
     <div className="private-messages" ref={viewport} {...scrollHandlers}>
