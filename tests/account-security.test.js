@@ -302,20 +302,24 @@ test('numbered support tickets keep conversations separate and follow customer r
  assert.equal((await f.req('/admin/tickets',member.cookie)).status,403);
  assert.equal((await f.ok('/admin/tickets?status=needs_reply&q=login',admin.cookie)).data.total,1);
  const path=`/admin/tickets/${first.id}`;
- async function status(value){
-   const {details}=(await f.ok(path,admin.cookie)).data;
-   await f.ok(path,admin.cookie,'PATCH',{status:value,subject:details.subject,category:'Account access',assignedTo:aid,version:details.version});
- }
- await f.ok(path+'/notes',admin.cookie,'POST',{body:'Confidential internal note'});
+ const {details}= (await f.ok(path,admin.cookie)).data;
+ await f.ok(path,admin.cookie,'PATCH',{status:'closed',subject:details.subject,category:'Account access',assignedTo:aid,version:details.version});
+ assert.equal((await f.ok(path,admin.cookie)).data.details.status,'needs_reply');
  await f.ok(path+'/replies',admin.cookie,'POST',{body:'Can you send a screenshot?'});
+ assert.equal((await f.ok(path,admin.cookie)).data.details.status,'waiting_on_user');
  assert.equal((await f.ok('/support/tickets',member.cookie)).data.tickets.find(ticket=>ticket.id===first.id).unread,1);
- await status('waiting_on_user');
  await f.ok(read(first.id),member.cookie,'POST',{body:'I sent the screenshot.'});
- assert.equal((await f.ok(path,admin.cookie)).data.details.status,'in_progress');
- await status('closed');
+ const waiting=(await f.ok(path,admin.cookie)).data.details;
+ assert.equal(waiting.status,'needs_reply');
+ assert.equal((await f.req(path+'/close',admin.cookie,'POST',{version:waiting.version-1})).status,409);
+ await f.ok(path+'/close',admin.cookie,'POST',{version:waiting.version});
+ assert.equal((await f.ok('/admin/tickets?view=archived',admin.cookie)).data.rows[0].id,first.id);
+ assert.equal((await f.ok('/admin/tickets',admin.cookie)).data.total,1);
+ assert.equal((await f.req(path+'/replies',admin.cookie,'POST',{body:'Closed ticket'})).status,409);
  await f.ok(read(first.id),member.cookie,'POST',{body:'This issue is back.'});
  const reprised=(await f.ok(path,admin.cookie)).data;
  assert.equal(reprised.details.status,'needs_reply');
+ assert.equal((await f.ok('/admin/tickets?view=archived',admin.cookie)).data.total,0);
  assert.equal(reprised.details.assigned_to,aid);
  assert.equal(reprised.notes[0].body,'Confidential internal note');
  const userView=(await f.ok(read(first.id),member.cookie)).data;
@@ -374,4 +378,10 @@ test('support screenshots are readable by the customer and authorized admins onl
  assert.equal((await f.req(thread,member.cookie,'POST',invalid)).status,400);
  const reply=(await f.ok(`/admin/tickets/${ticket.id}/replies`,admin.cookie,'POST',{body:'Thanks for the screenshot.'})).data.message;
  assert.equal(reply.body,'Thanks for the screenshot.');
+ const adminImage=new FormData();
+ adminImage.set('image',new Blob([png],{type:'image/png'}),'instructions.png');
+ const pictured=(await f.ok(`/admin/tickets/${ticket.id}/replies`,admin.cookie,'POST',adminImage)).data.message;
+ assert.equal(pictured.sender,'support');
+ assert.deepEqual(Buffer.from((await f.ok(`/support/images/${pictured.imageId}`,member.cookie)).data),png);
+ assert.equal((await f.req(`/support/images/${pictured.imageId}`,outsider.cookie)).status,404);
 });
