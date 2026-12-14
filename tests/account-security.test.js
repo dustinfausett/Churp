@@ -312,9 +312,13 @@ test('numbered support tickets keep conversations separate and follow customer r
  await f.ok(read(first.id),member.cookie,'POST',{body:'I sent the screenshot.'});
  const waiting=(await f.ok(path,admin.cookie)).data.details;
  assert.equal(waiting.status,'needs_reply');
+ const liveTicket=(await f.ok('/support/tickets',member.cookie)).data.tickets.find(ticket=>ticket.id===first.id);
+ assert.ok(liveTicket.lastMessageAt>=liveTicket.createdAt);
  assert.equal((await f.req(path+'/close',admin.cookie,'POST',{version:waiting.version-1})).status,409);
  await f.ok(path+'/close',admin.cookie,'POST',{version:waiting.version});
  assert.equal((await f.ok('/admin/tickets?view=archived',admin.cookie)).data.rows[0].id,first.id);
+ const closedTicket=(await f.ok('/support/tickets',member.cookie)).data.tickets.find(ticket=>ticket.id===first.id);
+ assert.equal(closedTicket.lastMessageAt,liveTicket.lastMessageAt);
  assert.equal((await f.ok('/admin/tickets',admin.cookie)).data.total,1);
  assert.equal((await f.req(path+'/replies',admin.cookie,'POST',{body:'Closed ticket'})).status,409);
  await f.ok(read(first.id),member.cookie,'POST',{body:'This issue is back.'});
