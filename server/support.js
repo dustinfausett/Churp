@@ -100,7 +100,7 @@ export function installSupport({app,db,dataDir,isPlatformAdmin,family,refreshUse
     if(req.body.ownerId!==user.id)fail(409,'The Tree owner changed. Open this conversation again.');
     const text=body(req.body.body);
     if(family.youth(user.id)&&!ownTicket(user.id))fail(403,'A protected user must contact Churp Support before an admin can message them.');
-    const firstName=req.user.name.trim().split(/\s+/)[0]||'';
+    const firstName=req.user.first_name||req.user.name.trim().split(/\s+/)[0]||'';
     const signature=[firstName,'Churp Support'].filter(Boolean).join('\n');
     const result=transaction(()=>append(openTicket(user.id,treeId),'support',req.user,`${text}\n\n${signature}`));
     refreshUser(user.id);

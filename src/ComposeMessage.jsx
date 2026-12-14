@@ -45,7 +45,7 @@ export default function ComposeMessage({ user, source, single, phoneFirst, onClo
       }
       if (when.enabled && eligible.length && !scheduled.current) {
         const entries = [], names = {};
-        for (const r of eligible) { const c = await post('/private/conversations', { user_id: r.id }); names[c.conversation.id] = r.name; entries.push({ channel: 'private', target_id: c.conversation.id, request: await sealPrivate(c.conversation.id, personalizeMessage(body,r.name), [], undefined, source?.id || null) }); }
+        for (const r of eligible) { const c = await post('/private/conversations', { user_id:r.id,...(source&&r.tree_ids?.includes(source.community_id)?{source_nest:source.id}:{}) }); names[c.conversation.id] = r.name; entries.push({ channel: 'private', target_id: c.conversation.id, request: await sealPrivate(c.conversation.id, personalizeMessage(body,r.name), [], undefined, source?.id || null) }); }
         await queueScheduled(entries, { body, attachments: [], labels: eligible.map(r => r.name), personalization: {kind:'first-name',names} }, when); scheduled.current = true;
       }
       for (const recipient of eligible) {
@@ -53,7 +53,7 @@ export default function ComposeMessage({ user, source, single, phoneFirst, onClo
         if (when.enabled) { outcome.push({ ...recipient, status: 'Scheduled' }); continue; }
         try {
           let draft = pending.current.get(recipient.key);
-          if (!draft) { const c = await post('/private/conversations', { user_id: recipient.id }); draft = { id: c.conversation.id, sealed: await sealPrivate(c.conversation.id, personalizeMessage(body,recipient.name), [], undefined, source?.id || null) }; pending.current.set(recipient.key, draft); }
+          if (!draft) { const c = await post('/private/conversations', { user_id:recipient.id,...(source&&recipient.tree_ids?.includes(source.community_id)?{source_nest:source.id}:{}) }); draft = { id: c.conversation.id, sealed: await sealPrivate(c.conversation.id, personalizeMessage(body,recipient.name), [], undefined, source?.id || null) }; pending.current.set(recipient.key, draft); }
           const stored=await post(`/private/conversations/${draft.id}/messages`, draft.sealed); outcome.push({ ...recipient, status: stored.status==='pending_approval'?'Awaiting parent approval':'Sent' });
         } catch (e) { outcome.push({ ...recipient, status: 'Failed', error: e.message }); }
         setResults([...outcome]);
