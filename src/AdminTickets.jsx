@@ -144,9 +144,10 @@ export default function AdminTickets(){
     <header className="admin-header"><h1>{archived?'Archived tickets':'Tickets'}</h1>
       {archived&&<button type="button" className="admin-archive-button" onClick={()=>switchView(false)}>Back to Tickets</button>}<button type="button" className="admin-refresh" onClick={()=>setRevision(value=>value+1)}>Refresh tickets</button></header>
     <section className="admin-panel admin-user-directory" aria-label="Support ticket queue" aria-busy={loading}>
-      <div className="admin-users-tools admin-ticket-filters">
+      <div className="admin-ticket-tools">
         <strong role="status">{loading?'Loading tickets…':data?`${data.total} matching ${data.total===1?'ticket':'tickets'}`:''}</strong>
-        <input type="search" aria-label="Search tickets" placeholder="Ticket #, subject, user, or Tree" value={q} onChange={event=>{setPage(1);setQ(event.target.value);}}/>
+        <div className="admin-ticket-filters">
+          <input type="search" aria-label="Search tickets" placeholder="Ticket #, subject, user, or Tree" value={q} onChange={event=>{setPage(1);setQ(event.target.value);}}/>
         {!archived&&<select aria-label="Filter by ticket status" value={status} onChange={event=>{setPage(1);setStatus(event.target.value);}}>
           <option value="">All active statuses</option>
           {statuses.map(value=><option key={value} value={value}>{supportStatusLabel(value)}</option>)}
@@ -154,6 +155,7 @@ export default function AdminTickets(){
         <select aria-label="Filter by assignee" value={assignee} onChange={event=>{setPage(1);setAssignee(event.target.value);}}>
           <option value="">All assignments</option><option value="unassigned">Unassigned</option><option value="mine">Assigned to me</option>
         </select>
+        </div>
       </div>
       {error&&<p className="admin-warning" role="alert">{error}</p>}
       <div className="admin-table-scroll"><table className="admin-users-table">
