@@ -1,3 +1,4 @@
+import AdminSafety from './AdminSafety';
 import AccountNameSetup,{needsAccountSetup} from './AccountNameSetup';
 import React,{useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -179,6 +180,7 @@ export default function AdminDashboard(){
  const users=/^\/admin\/users\/?$/.test(location.pathname);
  const trees=/^\/admin\/trees\/?$/.test(location.pathname);
  const tickets=/^\/admin\/tickets\/?$/.test(location.pathname);
+ const safety=/^\/admin\/safety\/?$/.test(location.pathname);
  const [access,setAccess]=useState({loading:true});
  useEffect(()=>{
    let active=true;
@@ -198,13 +200,14 @@ export default function AdminDashboard(){
    <aside className="admin-sidebar">
      <a className="admin-brand" href="/admin" aria-label="Churp Admin"><img src="/brand/churp-logo.webp" alt="" width="110" height="50"/><strong>Admin</strong></a>
      <nav aria-label="Admin navigation">
-       <a href="/admin" aria-current={users||trees||tickets?undefined:'page'}>Overview</a>
+       <a href="/admin" aria-current={users||trees||tickets||safety?undefined:'page'}>Overview</a>
        <a href="/admin/users" aria-current={users?'page':undefined}>Users</a>
        <a href="/admin/trees" aria-current={trees?'page':undefined}>Trees</a>
        <a href="/admin/tickets" aria-current={tickets?'page':undefined}>Tickets</a>
+       <a href="/admin/safety" aria-current={safety?'page':undefined}>Safety &amp; Moderation</a>
      </nav>
      <a className="admin-back" href="/">Back to Churp</a>
    </aside>
-   <main className="admin-main">{users?<AdminUsers/>:trees?<AdminTrees Chart={Chart}/>:tickets?<AdminTickets/>:<Overview/>}</main>
+   <main className="admin-main">{users?<AdminUsers/>:trees?<AdminTrees Chart={Chart}/>:tickets?<AdminTickets/>:safety?<AdminSafety/>:<Overview/>}</main>
  </div>;
 }

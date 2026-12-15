@@ -185,3 +185,14 @@
 .admin-ticket-filters { display:flex; align-items:center; gap:8px; min-width:0; }
 .admin-ticket-filters input[type=search] { flex:1 1 0; width:0; min-width:0; }
 .admin-ticket-filters select { flex:0 1 auto; width:auto; max-width:32%; min-width:0; }
+
+.admin-safety-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.admin-safety-layout { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:12px; align-items:start; }
+.admin-safety-filters { margin:9px 0; }
+.admin-safety-filters select { max-width:27%; }
+.admin-report-selected td { background:#e8eed9; }
+.admin-report-detail h3 { font-size:14px; margin:9px 0 4px; }
+.admin-report-detail .report-evidence { margin-top:4px; max-height:240px; overflow:auto; }
+.admin-report-detail .admin-segments { margin-top:10px; }
+.admin-report-detail .admin-metrics dd { overflow-wrap:anywhere; }
+@media(max-width:920px) { .admin-safety-cards { grid-template-columns:repeat(2,minmax(0,1fr)); } .admin-safety-layout { grid-template-columns:minmax(0,1fr); } }

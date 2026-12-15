@@ -10,6 +10,13 @@ export function installReports({app,db,dataDir,encryption,encryptionRequired,fam
  CREATE TABLE IF NOT EXISTS report_config(key TEXT PRIMARY KEY,value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS report_identity(id INTEGER PRIMARY KEY CHECK(id=1),public_key TEXT NOT NULL,fingerprint TEXT NOT NULL,encrypted_private TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS safety_reports(id TEXT PRIMARY KEY,reporter_id TEXT NOT NULL REFERENCES users(id),sender_id TEXT NOT NULL REFERENCES users(id),channel TEXT NOT NULL,message_id INTEGER NOT NULL,community_id TEXT REFERENCES communities(id) ON DELETE SET NULL,reason TEXT NOT NULL,contents TEXT NOT NULL,source_hash TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',version INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS safety_report_sender ON safety_reports(sender_id,status,created_at);
+ CREATE TABLE IF NOT EXISTS report_correspondence(
+  id TEXT PRIMARY KEY,report_id TEXT NOT NULL REFERENCES safety_reports(id) ON DELETE CASCADE,
+  actor_id TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('reviewer','reporter')),
+  contents TEXT NOT NULL,created_at INTEGER NOT NULL
+ );
+ CREATE INDEX IF NOT EXISTS report_correspondence_thread ON report_correspondence(report_id,created_at,id);
  CREATE INDEX IF NOT EXISTS safety_report_scope ON safety_reports(community_id,status,created_at);
  CREATE TABLE IF NOT EXISTS report_audit(id INTEGER PRIMARY KEY,report_id TEXT NOT NULL REFERENCES safety_reports(id),actor_id TEXT NOT NULL REFERENCES users(id),event TEXT NOT NULL,created_at INTEGER NOT NULL);`);
  transaction(()=>{
@@ -44,7 +51,7 @@ export function installReports({app,db,dataDir,encryption,encryptionRequired,fam
   const operator=one("SELECT id FROM users WHERE username='dustin' AND deleted_at IS NULL");
   if(operator)transaction(()=>{run('INSERT OR IGNORE INTO report_reviewers VALUES (?)',operator.id);run("INSERT INTO report_config VALUES ('operator_initialized','1')");});
  }
- const vault=keyVault(dataDir,!!one('SELECT 1 FROM report_identity')||!!one('SELECT 1 FROM e2ee_managed_keys'));
+ const vault=keyVault(dataDir,!!one('SELECT 1 FROM report_identity')||!!one('SELECT 1 FROM e2ee_managed_keys')||!!one('SELECT 1 FROM report_correspondence LIMIT 1'));
  let preparing;
  async function identity(){let row=one('SELECT * FROM report_identity WHERE id=1');if(row)return row;if(!preparing)preparing=(async()=>{const keys=await enc.generateIdentity('Churp safety reports');transaction(()=>{if(!one('SELECT 1 FROM report_identity'))run('INSERT INTO report_identity VALUES (1,?,?,?)',keys.publicKey,keys.fingerprint,vault.seal('safety-reports',keys.fingerprint,keys.privateKey.armor()));});return one('SELECT * FROM report_identity WHERE id=1');})().finally(()=>preparing=null);return preparing;}
  const platform=uid=>!!one('SELECT 1 FROM report_reviewers rr JOIN users u ON u.id=rr.user_id WHERE rr.user_id=? AND u.deleted_at IS NULL',uid);
@@ -98,7 +105,91 @@ export function installReports({app,db,dataDir,encryption,encryptionRequired,fam
     mine:mine.slice(0,100).map(brief),mine_more:mine.length>100,mine_next_offset:mineOffset+100,
     queue:rows.slice(offset,offset+100).map(brief),more:rows.length>offset+100,next_offset:offset+100});
  });
- app.get('/api/reports/:id',(req,res)=>{flagArchived();const r=one('SELECT * FROM safety_reports WHERE id=?',req.params.id);if(!r||!canReview(req.user.id,r))fail(404,'Report not found.');audit(r,req.user.id,'viewed');res.json({report:{...brief(r),...unpack(r),reporter:one('SELECT name FROM users WHERE id=?',r.reporter_id)?.name,sender:one('SELECT name FROM users WHERE id=?',r.sender_id)?.name,tree_admin_access:!!r.community_id}});});
+ function reviewReport(req){
+  const r=one('SELECT * FROM safety_reports WHERE id=?',req.params.id);
+  if(!r||!canReview(req.user.id,r))fail(404,'Report not found.');
+  return r;
+ }
+ const account=id=>one('SELECT id,name,username,deleted_at FROM users WHERE id=?',id);
+ const queueRow=r=>({...brief(r),tree:one('SELECT name FROM communities WHERE id=?',r.community_id)?.name??null});
+ const platformOnly=(req,res,next)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!platform(req.user.id))fail(403,'Churp platform admin access is required.');
+  next();
+ };
+ app.get('/api/admin/safety',platformOnly,(req,res)=>{
+  flagArchived();
+  const archived=req.query.view==='archived',offset=Number(req.query.offset??0);
+  if(!Number.isSafeInteger(offset)||offset<0||offset>1_000_000)fail(400,'Choose a valid report page.');
+  const params=[],where=[archived?'r.archived_at IS NOT NULL':'r.archived_at IS NULL'];
+  if(reportStatuses.includes(req.query.status)){where.push('r.status=?');params.push(req.query.status);}
+  if(reportReasons.some(reason=>reason.id===req.query.reason)){where.push('r.reason=?');params.push(req.query.reason);}
+  if(typeof req.query.tree==='string'&&req.query.tree){where.push('r.community_id=?');params.push(req.query.tree);}
+  const search=typeof req.query.q==='string'?req.query.q.trim().toLowerCase().slice(0,120):'';
+  if(search){
+   where.push(`(instr(lower(r.id),?)>0 OR instr(lower(r.reason),?)>0 OR instr(lower(coalesce(c.name,'')),?)>0 OR
+    instr(lower(coalesce(sender.name,'')),?)>0 OR instr(lower(coalesce(sender.username,'')),?)>0)`);
+   params.push(search,search,search,search,search);
+  }
+  const source=`FROM safety_reports r LEFT JOIN communities c ON c.id=r.community_id LEFT JOIN users sender ON sender.id=r.sender_id WHERE ${where.join(' AND ')}`;
+  const rows=all(`SELECT r.*,c.name AS tree ${source} ORDER BY
+    CASE r.status WHEN 'open' THEN 0 WHEN 'in_review' THEN 1 ELSE 2 END,r.created_at DESC,r.id LIMIT 51 OFFSET ?`,...params,offset);
+  const counts=one(`SELECT COUNT(CASE WHEN status='open' THEN 1 END) AS open,
+    COUNT(CASE WHEN status='in_review' THEN 1 END) AS inReview,
+    MIN(CASE WHEN status='open' THEN created_at END) AS oldestOpen FROM safety_reports`);
+  const resolution=one(`WITH times AS (
+    SELECT max(0,closed_at-created_at) AS time FROM safety_reports WHERE status='resolved' AND closed_at IS NOT NULL
+   ), middle AS (
+    SELECT time FROM times ORDER BY time LIMIT 2-(SELECT count(*) FROM times)%2 OFFSET max(0,((SELECT count(*) FROM times)-1)/2)
+   ) SELECT avg(time) AS time FROM middle`).time;
+  const pending=all(`SELECT DISTINCT c.* FROM private_conversations c
+    JOIN private_messages m ON m.conversation_id=c.id WHERE m.intro=1 AND m.deleted=0 AND m.removed_by IS NULL`)
+    .filter(c=>!c.blocked_low&&!c.blocked_high&&!family.parentBlocked(c)&&!family.pairAllowed(c.user_low,c.user_high)).length;
+  res.json({rows:rows.slice(0,50).map(r=>({...brief(r),tree:r.tree})),more:rows.length>50,nextOffset:offset+50,
+    total:one(`SELECT COUNT(*) AS n ${source}`,...params).n,counts:{...counts,medianResolution:resolution,pendingParentReview:pending},
+    trees:all(`SELECT DISTINCT c.id,c.name FROM communities c JOIN safety_reports r ON r.community_id=c.id ORDER BY c.name COLLATE NOCASE`)});
+ });
+ app.get('/api/reports/:id',(req,res)=>{
+  flagArchived();
+  const r=reviewReport(req),sender=account(r.sender_id),reporter=account(r.reporter_id);
+  const prior=all('SELECT * FROM safety_reports WHERE sender_id=?',r.sender_id).filter(item=>canReview(req.user.id,item));
+  const counts=Object.fromEntries(['open','in_review','resolved'].map(status=>[status,prior.filter(item=>item.status===status).length]));
+  audit(r,req.user.id,'viewed');
+  res.set('Cache-Control','private, no-store').json({report:{...brief(r),...unpack(r),reporter:reporter?.name,sender:sender?.name,
+    reporter_account:reporter,sender_account:sender,sender_counts:counts,tree_admin_access:!!r.community_id}});
+ });
+ app.get('/api/reports/:id/previous',(req,res)=>{
+  const r=reviewReport(req),offset=Number(req.query.offset??0);
+  if(!Number.isSafeInteger(offset)||offset<0||offset>1_000_000)fail(400,'Choose a valid report page.');
+  const rows=all('SELECT * FROM safety_reports WHERE sender_id=? AND id<>? ORDER BY created_at DESC,id',r.sender_id,r.id)
+    .filter(item=>canReview(req.user.id,item));
+  res.set('Cache-Control','private, no-store').json({rows:rows.slice(offset,offset+50).map(queueRow),total:rows.length,
+    more:rows.length>offset+50,nextOffset:offset+50});
+ });
+ function correspondenceAccess(req){
+  const r=one('SELECT * FROM safety_reports WHERE id=?',req.params.id);
+  if(!r||(r.reporter_id!==req.user.id&&!canReview(req.user.id,r)))fail(404,'Report not found.');
+  return r;
+ }
+ app.get('/api/reports/:id/correspondence',(req,res)=>{
+  const r=correspondenceAccess(req),offset=Number(req.query.offset??0);
+  if(!Number.isSafeInteger(offset)||offset<0||offset>1_000_000)fail(400,'Choose a valid report page.');
+  const rows=all('SELECT * FROM report_correspondence WHERE report_id=? ORDER BY rowid DESC LIMIT 51 OFFSET ?',r.id,offset);
+  res.set('Cache-Control','private, no-store').json({messages:rows.slice(0,50).reverse().map(row=>({id:row.id,role:row.role,
+    body:vault.open('report-correspondence',row.id,row.contents),at:row.created_at})),more:rows.length>50,nextOffset:offset+50});
+ });
+ app.post('/api/reports/:id/correspondence',limited,(req,res)=>{
+  const r=correspondenceAccess(req),reviewer=req.body.asReviewer===true;
+  if(reviewer?!canReview(req.user.id,r):r.reporter_id!==req.user.id)fail(404,'Report not found.');
+  const body=req.body.body;
+  if(typeof body!=='string'||!body.trim()||body.trim().length>4000)fail(400,'Write a message of 1 to 4,000 characters.');
+  const id=randomUUID(),role=reviewer?'reviewer':'reporter',time=Date.now();
+  transaction(()=>{
+   run('INSERT INTO report_correspondence VALUES (?,?,?,?,?,?)',id,r.id,req.user.id,role,vault.seal('report-correspondence',id,body.trim()),time);
+   audit(r,req.user.id,`correspondence:${role}`);
+  });
+  refresh();res.status(201).json({message:{id,role,body:body.trim(),at:time}});
+ });
  app.patch('/api/reports/:id',async(req,res)=>{flagArchived();const r=one('SELECT * FROM safety_reports WHERE id=?',req.params.id);if(!r||!canReview(req.user.id,r))fail(404,'Report not found.');const {status,note='',action='none',expected_version}=req.body;if(!reportStatuses.includes(status)||!['none','remove_message'].includes(action)||typeof note!=='string'||note.length>2000||!Number.isSafeInteger(expected_version))fail(400,'Choose a status and a review note under 2,000 characters.');if(action==='remove_message'&&status!=='resolved')fail(400,'Resolve the report when removing a message.');
   transaction(()=>{const current=one('SELECT * FROM safety_reports WHERE id=?',r.id);if(!canReview(req.user.id,current))fail(404,'Report not found.');if(current.version!==expected_version)fail(409,'This report changed. Reopen it before saving.');if(current.archived_at&&(terminal(status)||action!=='none'))fail(400,'An archived report can be moved to Open or In review.');const contents=unpack(current);if(action==='remove_message'){
    if(current.channel==='nest'){

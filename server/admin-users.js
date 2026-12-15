@@ -2,7 +2,7 @@ import {hasAccountEmail} from './account-security.js';
 import {reportingDay} from './admin-periods.js';
 
 const searchable = {
-  name:'text', first_name:'text', last_name:'text', username:'text', status:'choice', signup:'date', lastActive:'date',
+  name:'text', first_name:'text', last_name:'text', username:'text', status:'choice', reportCount:'number', signup:'date', lastActive:'date',
   treesJoined:'number', treesOwned:'number', email:'text', recovery:'choice',
   signIn:'choice', ageGroup:'choice', parentLink:'choice', access:'choice', id:'exact',
 };
@@ -62,6 +62,9 @@ export function installAdminUsers({app, db, isPlatformAdmin}) {
     const target=db.prepare('SELECT id FROM users WHERE id=? AND deleted_at IS NULL').get(req.params.id);
     if(!target)return res.status(404).json({error:'This account is no longer available.'});
     if(req.body.enabled){
+      if(db.prepare('SELECT 1 FROM account_suspensions WHERE user_id=? AND lifted_at IS NULL AND (until_at IS NULL OR until_at>?)').get(target.id,Date.now())){
+        return res.status(409).json({error:'Lift the suspension before granting admin rights.'});
+      }
       db.prepare('INSERT OR IGNORE INTO report_reviewers(user_id) VALUES (?)').run(target.id);
     }else if(isPlatformAdmin(target.id)){
       const removed=db.prepare(`DELETE FROM report_reviewers WHERE user_id=? AND EXISTS(
@@ -86,7 +89,9 @@ export function installAdminUsers({app, db, isPlatformAdmin}) {
       SELECT u.id,u.first_name,u.last_name,
         CASE WHEN u.deleted_at IS NULL THEN u.name ELSE 'Deleted account' END AS name,
         CASE WHEN u.deleted_at IS NULL THEN u.username END AS username,
-        CASE WHEN u.deleted_at IS NULL THEN 'Active' ELSE 'Deleted' END AS status,
+        CASE WHEN EXISTS(SELECT 1 FROM account_suspensions s WHERE s.user_id=u.id AND s.lifted_at IS NULL
+          AND (s.until_at IS NULL OR s.until_at>unixepoch('subsec')*1000)) THEN 'Suspended' ELSE 'Active' END AS status,
+        (SELECT COUNT(*) FROM safety_reports r WHERE r.sender_id=u.id AND r.status IN ('open','in_review','resolved')) AS reportCount,
         substr(u.created_at,1,10) AS signup,
         (SELECT max(a.day) FROM admin_activity a WHERE a.user_id=u.id AND u.deleted_at IS NULL) AS lastActive,
         (SELECT count(*) FROM community_members m JOIN communities c ON c.id=m.community_id
