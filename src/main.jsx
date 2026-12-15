@@ -7,7 +7,7 @@ import './styles.css';
 import './churp.css';
 import './compact-conversations.css';
 const root=createRoot(document.getElementById('root'));
-if(!isNative()&&/^\/admin(?:\/(?:users|trees|tickets))?\/?$/.test(location.pathname)){
+if(!isNative()&&/^\/admin(?:\/(?:users|trees|tickets|safety))?\/?$/.test(location.pathname)){
   import('./AdminOverview').then(({default:AdminOverview})=>root.render(<AdminOverview/>));
 }else{
   initializeNative().catch(()=>{}).finally(()=>root.render(<App/>));

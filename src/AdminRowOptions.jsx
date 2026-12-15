@@ -1,7 +1,7 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 
-export default function AdminRowOptions({name,open,onToggle,onClose,children}){
+export default function AdminRowOptions({name,open,onToggle,onClose,children,triggerLabel='Options'}){
   const trigger=useRef(null),popup=useRef(null),id=useId();
   const [position,setPosition]=useState(null);
   function toggle(){
@@ -35,7 +35,7 @@ export default function AdminRowOptions({name,open,onToggle,onClose,children}){
   useEffect(()=>{if(open)popup.current?.querySelector('button')?.focus({preventScroll:true});},[open]);
   return <>
     <button ref={trigger} type="button" aria-expanded={open} aria-controls={open?id:undefined}
-      aria-label={`Options for ${name}`} onClick={toggle}>Options</button>
+      aria-label={`Options for ${name}`} onClick={toggle}>{triggerLabel}</button>
     {open&&position&&createPortal(<div ref={popup} id={id} className="admin-user-options"
       style={{left:position.left,top:position.above?position.aboveTop:position.top,transform:position.above?'translateY(-100%)':undefined}}
       onBlur={event=>{if(event.relatedTarget&&!popup.current?.contains(event.relatedTarget)&&event.relatedTarget!==trigger.current)onClose();}}>

@@ -1,3 +1,4 @@
+import SuspensionDialog from './SuspensionDialog';
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {OwnerSupport} from './AdminTrees';
 import AdminRowOptions from './AdminRowOptions';
@@ -5,7 +6,7 @@ import {Modal} from './components';
 import {api,patch,post} from './api';
 
 const columns=[
-  ['first_name','First Name'],['last_name','Last Name'],['username','Username'],['status','Account status',['Active','Deleted']],
+  ['first_name','First Name'],['last_name','Last Name'],['username','Username'],['status','Account status',['Active','Suspended']],['reportCount','Reports against account','count'],
   ['signup','Signed up','date'],['lastActive','Last active','activity'],['treesJoined','Trees joined','joined'],
   ['email','Recovery email'],['access','Admin rights',['Platform admin','Standard user']],['treesOwned','Trees owned','count'],['recovery','Recovery email status',['Verified','Unverified','None']],
   ['signIn','Sign-in methods',['Password','Google','Password and Google','None']],
@@ -67,10 +68,11 @@ function EditableCell({user,field,onSave}){
   </div>;
 }
 
-function UserOptions({user,open,onToggle,onClose,onReset,onDelete,onSupport,archived=false}){
+function UserOptions({user,open,onToggle,onClose,onReset,onDelete,onSupport,onSuspend,archived=false}){
   return <AdminRowOptions name={user.name} open={open} onToggle={onToggle} onClose={onClose}>
     {!archived&&<button type="button" onClick={onReset}>Password Reset</button>}
     {!archived&&<button type="button" onClick={onSupport}>Support conversation</button>}
+    {!archived&&user.access!=='Platform admin'&&<button type="button" onClick={onSuspend}>{user.status==='Suspended'?'Manage suspension':'Suspend account'}</button>}
     {(archived||user.access!=='Platform admin')&&<button type="button" onClick={onDelete}>{archived?'Delete Forever':'Delete Account'}</button>}
   </AdminRowOptions>;
 }
@@ -189,6 +191,7 @@ function ActiveUsers({onArchive}){
   const [order,setOrder]=useState({sort:'signup',direction:'desc'}),[optional,setOptional]=useState(()=>initialUser?['id']:[]);
   const [result,setResult]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(true);
   const [help,setHelp]=useState(null),[deletion,setDeletion]=useState(null),[menu,setMenu]=useState(null);
+  const [suspensionUser,setSuspensionUser]=useState(null);
   const [supportUser,setSupportUser]=useState(null),[treesUser,setTreesUser]=useState(null);
   const [refresh,setRefresh]=useState(0),[notice,setNotice]=useState(null);
   function clearUserLink(){
@@ -211,7 +214,7 @@ function ActiveUsers({onArchive}){
     },200);
     return()=>{current=false;clearTimeout(timer);};
   },[search,refresh]);
-  const visible=columns.filter(([key],i)=>i<9||optional.includes(key));
+  const visible=columns.filter(([key],i)=>i<10||optional.includes(key));
   const change=(key,value)=>{if(key==='id')clearUserLink();setPage(1);setFields(previous=>({...previous,[key]:value}));};
   const sort=key=>{setPage(1);setOrder(previous=>({sort:key,direction:previous.sort===key&&previous.direction==='asc'?'desc':'asc'}));};
   const pages=result?Math.max(1,Math.ceil(result.total/result.size)):1;
@@ -224,7 +227,7 @@ function ActiveUsers({onArchive}){
       <div className="admin-users-tools">
         <strong role="status">{loading?'Updating users…':error?'User total unavailable':result?`${count.format(result.total)} matching ${result.total===1?'user':'users'}`:''}</strong>
         <button type="button" onClick={()=>{clearUserLink();setFields({});setPage(1);}}>Clear searches</button>
-        <details><summary>Columns</summary><div>{columns.slice(9).map(([key,name])=><label key={key}>
+        <details><summary>Columns</summary><div>{columns.slice(10).map(([key,name])=><label key={key}>
           <input type="checkbox" checked={optional.includes(key)} onChange={e=>{
             const checked=e.target.checked;
             setOptional(current=>checked?[...current,key]:current.filter(item=>item!==key));
@@ -245,8 +248,9 @@ function ActiveUsers({onArchive}){
               key==='access'?<AdminRightsCell user={user} onSave={saved}/>:user.status==='Active'&&user.access!=='Platform admin'&&
               (key==='name'||key==='first_name'||key==='last_name'||key==='username'||(key==='email'&&(!user.email||user.emailPending)))
               ?<EditableCell user={user} field={key} onSave={saved}/>:key==='email'&&user.email?<span className={user.emailPending?'admin-email-pending':'admin-email-verified'}>{user.email}</span>:format(user[key])}</td>)}
-            <td>{user.status==='Active'&&<UserOptions user={user} open={menu===user.id}
+            <td>{(user.status==='Active'||user.status==='Suspended')&&<UserOptions user={user} open={menu===user.id}
               onToggle={()=>setMenu(menu===user.id?null:user.id)} onClose={()=>setMenu(null)}
+              onSuspend={()=>{setSuspensionUser(user);setMenu(null);}}
               onSupport={()=>{setSupportUser(user);setMenu(null);}}
               onReset={()=>{setHelp(user);setDeletion(null);setMenu(null);}}
               onDelete={()=>{setDeletion(user);setHelp(null);setMenu(null);}}/>}</td>
@@ -264,6 +268,8 @@ function ActiveUsers({onArchive}){
     <p className="admin-note"><span className="admin-email-pending">Dark red</span> email addresses are pending verification.</p>
     <div><button className="admin-archive-button" type="button" onClick={onArchive}>Archived</button></div>
     {treesUser&&<JoinedTrees user={treesUser} onClose={()=>setTreesUser(null)}/>}
+    {suspensionUser&&<SuspensionDialog user={suspensionUser} onClose={()=>setSuspensionUser(null)}
+      onSaved={message=>{setSuspensionUser(null);saved(message);}}/>}
     {supportUser&&<OwnerSupport viaUser tree={{id:supportUser.id,ownerId:supportUser.id,owner:supportUser.name}}
       onClose={()=>setSupportUser(null)} onSent={setNotice}/>} 
   </>;

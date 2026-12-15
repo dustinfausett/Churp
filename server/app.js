@@ -1,3 +1,4 @@
+import {accountSuspensions} from './account-suspensions.js';
 import {accountDisplayName,profileNames,treeDisplayName,validateTreeName} from './profile-names.js';
 import {installSupport} from './support.js';
 import {installAdminTrees} from './admin-trees.js';
@@ -76,6 +77,7 @@ export function createApp(options = {}) {
   mkdirSync(uploadDir, { recursive: true });
   const db = openDatabase(options.database || join(dataDir, 'gatherly.sqlite'));
   try { verifyCalendarVault(db,dataDir); } catch(error) { db.close(); throw error; }
+  const suspensions=accountSuspensions(db,dataDir);
   const app = express();
   // Plaintext transport exists only for explicit legacy test fixtures. The
   // production entry point, including a caller passing false, always encrypts.
@@ -152,6 +154,7 @@ export function createApp(options = {}) {
   }
   function session(res, user) {
     user=one('SELECT * FROM users WHERE id=?',user.id);if(!user||user.deleted_at)fail(401,'This account is no longer available.');
+    suspensions.assertAllowed(user.id);
     const value = token();
     run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
     run('INSERT INTO sessions VALUES (?,?,?)', hash(value), user.id, Date.now() + SESSION_AGE);
@@ -162,6 +165,7 @@ export function createApp(options = {}) {
     const value = req.cookies.gatherly_session;
     const record = typeof value === 'string' && one('SELECT u.*,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?', hash(value));
     if (!record || record.deleted_at || record.expires_at < Date.now()) return res.status(401).json({ error: 'Please sign in to continue.' });
+    suspensions.assertAllowed(record.id);
     const name=accountDisplayName(record);
     if(name!==record.name){run('UPDATE users SET name=? WHERE id=?',name,record.id);record.name=name;}
     req.user = record;
@@ -253,9 +257,11 @@ export function createApp(options = {}) {
     try{family.requireReady(req.user.id);next();}catch(e){next(e);}
   });
   const encryption = installEncryption({app,db,uploadDir,enabled:encryptionRequired,transaction,refresh,refreshUser,group,membership,visibleCircle,testing:options.testing});
-  family=installFamily({app,db,encryption,transaction,refreshUser,publicUser,testing:options.testing,onApproved:(m,c)=>{privateMessages.saveApprovedContacts(c);run("UPDATE scheduled_parts SET receipt=json_set(receipt,'$.status','stored') WHERE json_extract(receipt,'$.channel')='private' AND json_extract(receipt,'$.status')='pending_approval' AND json_extract(receipt,'$.id')=?",m.id);notifyDevice(m.user_id===c.user_low?c.user_high:c.user_low,{title:'New private message on Churp',body:'You have a private message.',url:`/?conversation=${c.id}`},null,{channel:'private',messageId:m.id});}});
+  family=installFamily({app,db,encryption,transaction,isSuspended:id=>!!suspensions.active(id),refreshUser,publicUser,testing:options.testing,onApproved:(m,c)=>{privateMessages.saveApprovedContacts(c);run("UPDATE scheduled_parts SET receipt=json_set(receipt,'$.status','stored') WHERE json_extract(receipt,'$.channel')='private' AND json_extract(receipt,'$.status')='pending_approval' AND json_extract(receipt,'$.id')=?",m.id);notifyDevice(m.user_id===c.user_low?c.user_high:c.user_low,{title:'New private message on Churp',body:'You have a private message.',url:`/?conversation=${c.id}`},null,{channel:'private',messageId:m.id});}});
   reports=installReports({app,db,dataDir,encryption,encryptionRequired,family,visibleCircle,joined,transaction,refresh,refreshUser,
     now:options.testing&&options.reportsNow?options.reportsNow:Date.now,autoArchive:!(options.testing&&options.reportsAutoArchive===false)});
+  suspensions.install({app,isPlatformAdmin:reports.isPlatform,transaction,refreshUser,
+    endSessions:id=>{for(const response of streams.get(id)||[])response.end();}});
   accountSecurity.adminPasswordReset(reports.isPlatform);
   const support=installSupport({app,db,dataDir,isPlatformAdmin:reports.isPlatform,family,refreshUser,transaction,testing:options.testing,
     notifySupport:(id,ticket)=>notifyDevice(id,{title:'Churp Support',body:'You have a new support message.',url:`/?conversation=support&ticket=${encodeURIComponent(ticket)}`})});

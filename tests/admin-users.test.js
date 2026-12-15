@@ -14,6 +14,8 @@ test('user directory requires platform access and counts combined filters before
     CREATE TABLE communities(id TEXT, name TEXT, owner_id TEXT, archived_at INTEGER);
     CREATE TABLE family_links(child_id TEXT, status TEXT);
     CREATE TABLE report_reviewers(user_id TEXT);
+    CREATE TABLE account_suspensions(user_id TEXT,lifted_at INTEGER,until_at INTEGER);
+    CREATE TABLE safety_reports(sender_id TEXT,status TEXT);
     INSERT INTO users VALUES ('admin','Churp Admin','admin',NULL,'2025-01-01',NULL,NULL,NULL,'hash',NULL,'1980-06-01',NULL,NULL);
     INSERT INTO users VALUES ('deleted','Former User','reserved',1,'2025-01-01',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
     INSERT INTO admin_activity VALUES ('admin','2025-10-01');

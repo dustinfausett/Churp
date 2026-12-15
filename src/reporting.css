@@ -1,1 +1,17 @@
 .report-message-preview,.report-evidence{padding:15px;background:#f5eddd;border:1px solid #dfd2b8;border-radius:14px;margin:18px 0}.report-message-preview strong,.report-message-preview small{display:block}.report-message-preview small{color:#8d8069;font-size:12px}.report-message-preview pre,.report-evidence{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:260px;overflow:auto}.report-consent{display:flex;align-items:flex-start;gap:12px;margin:18px 0;font-size:13px;line-height:1.7}.report-consent input{margin-top:5px;flex-shrink:0;width:19px;height:19px;accent-color:#647d40}.report-form fieldset{min-width:0}.report-form .form-footer{flex-wrap:wrap}.report-details{white-space:pre-wrap;overflow-wrap:anywhere}.report-list{padding:0;list-style:none;display:grid;gap:10px}.report-list li{padding:12px;border:1px solid #dfd2b8;border-radius:12px;background:#f8f2e7}.report-list li>button{display:grid;text-align:left;gap:5px;width:100%;min-height:55px}.report-list strong,.report-list small,.report-list span{display:block;overflow-wrap:anywhere}.report-list small{font-size:12px;color:#8d8069}.report-list span{font-size:12px;color:#536e38;text-transform:capitalize}.safety-reports h3{margin-top:24px}@media(max-width:640px){.modal .report-form .form-footer .button{width:auto;flex:1;min-width:0;white-space:normal}}
+
+.report-tag { display:inline-block; width:fit-content; padding:3px 8px; border-radius:10px; font-size:12px; line-height:1.4; font-weight:700; }
+.report-tag-status-open { color:#624512; background:#f6e3b4; }
+.report-tag-status-in_review { color:#334f22; background:#deebcc; }
+.report-tag-status-resolved { color:#1d5755; background:#d6ebea; }
+.report-tag-status-dismissed { color:#504b60; background:#eae7ef; }
+.report-tag-reason-harassment { color:#732d4b; background:#f3e0e9; }
+.report-tag-reason-inappropriate { color:#583879; background:#eae1f5; }
+.report-tag-reason-youth_safety { color:#254f78; background:#dae9f6; }
+.report-tag-reason-threats { color:#782e2d; background:#f7dddd; }
+.report-tag-reason-spam { color:#6a4918; background:#f6ead2; }
+.report-tag-reason-other { color:#444c43; background:#e6e9e1; }
+.report-correspondence { display:grid; gap:8px; margin:10px 0; }
+.report-correspondence article { padding:8px 10px; border-radius:8px; background:#eef0e5; color:#30412a; }
+.report-correspondence article p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.safety-suspension-history { margin-top:12px; }

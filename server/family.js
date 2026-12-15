@@ -4,7 +4,7 @@ import {rateLimit} from 'express-rate-limit';
 import {ageAt,birthDate} from '../shared/family.js';
 import * as enc from '../shared/encryption.js';
 
-export function installFamily({app,db,encryption,transaction,refreshUser,publicUser,testing,onApproved}) {
+export function installFamily({app,db,encryption,transaction,refreshUser,publicUser,testing,onApproved,isSuspended=()=>false}) {
   const one=(s,...a)=>db.prepare(s).get(...a),all=(s,...a)=>db.prepare(s).all(...a),run=(s,...a)=>db.prepare(s).run(...a);
   const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
   const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -27,7 +27,7 @@ export function installFamily({app,db,encryption,transaction,refreshUser,publicU
     const pendingLinks=a!==null&&a<18?one("SELECT COUNT(*) AS n FROM family_links WHERE child_id=? AND status='pending'",id).n:0;
     return {action_required:pending>0||pendingLinks>0||remaining>0,pending_links:pendingLinks,pending_reviews:pending,age_recorded:a!==null,protected:a!==null&&a<18,parent_count:ps.length,history_remaining:remaining,needs_setup:a===null||(a<18&&(!ps.length||remaining>0))};
   }
-  const ready=id=>!user(id)?.deleted_at&&!summary(id).needs_setup;
+  const ready=id=>!user(id)?.deleted_at&&!isSuspended(id)&&!summary(id).needs_setup;
   function requireReady(id) {if(!ready(id))fail(403,'Complete age, parent linking and supervised-message setup before continuing.');}
   function adult(id) {if(age(id)===null||age(id)<18)fail(403,'A parent account must be 18 or older.');}
   const requiredApprovals=(a,b)=>a===b?[]:[a,b].filter(id=>youth(id)&&!guardian(id===a?b:a,id)).map(child=>({child,peer:child===a?b:a}));

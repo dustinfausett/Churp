@@ -109,6 +109,7 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
     if(!run('DELETE FROM admin_archived_accounts WHERE user_id=?',req.params.id).changes)fail(404,'This archived account is no longer available.');
     run('DELETE FROM admin_activity WHERE user_id=?',req.params.id);
     run('DELETE FROM admin_first_actions WHERE user_id=?',req.params.id);
+    run('DELETE FROM account_suspensions WHERE user_id=?',req.params.id);
     removeUnreferencedTombstone(req.params.id);
     run('INSERT INTO admin_permanent_deletion_audit VALUES (?,?,?)',req.user.id,req.params.id,Date.now());
    });

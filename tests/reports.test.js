@@ -130,3 +130,48 @@ test('message deletion requires authorship, including for Nest owners',async t=>
  await f.ok(`/private/messages/${dm}`,sender,'DELETE');
  assert.equal(f.db.prepare('SELECT deleted FROM private_messages WHERE id=?').get(dm).deleted,1);
 });
+
+test('reviewers can communicate with a reporter and see previous reports without exposing evidence to others',async t=>{
+ const f=await fixture(t),admin=await operator(f),sender=await f.actor('safety_sender'),reporter=await f.actor('safety_reporter'),outsider=await f.actor('safety_outsider');
+ const c=await f.chat(sender,reporter),reports=[];
+ for(const body of ['First report evidence','Second report evidence']){
+  const id=(await f.ok(`/private/conversations/${c.id}/messages`,sender,'POST',await f.privateRequest(sender,c.id,body))).id;
+  reports.push(await f.ok(`/reports/private/${id}`,reporter,'POST',await share(f,reporter,'private',id,{cid:c.id})));
+ }
+ await f.ok(`/reports/${reports[0].id}`,admin,'PATCH',{status:'dismissed',expected_version:0});
+ const path=`/reports/${reports[1].id}`;
+ const detail=(await f.ok(path,admin)).report;
+ assert.equal(detail.sender_account.id,sender.id);
+ assert.deepEqual(detail.sender_counts,{open:1,in_review:0,resolved:0});
+ assert.equal((await f.ok(path+'/previous',admin)).rows[0].status,'dismissed');
+ assert.equal((await f.req(path+'/previous',reporter)).status,404);
+ assert.equal((await f.req('/admin/safety',outsider)).status,403);
+ assert.equal((await f.ok('/admin/safety?status=open',admin)).total,1);
+ await f.ok(path+'/correspondence',admin,'POST',{asReviewer:true,body:'Can you share more context?'});
+ await f.ok(path+'/correspondence',reporter,'POST',{body:'It happened yesterday.'});
+ const thread=await f.ok(path+'/correspondence',reporter);
+ assert.deepEqual(thread.messages.map(message=>message.role),['reviewer','reporter']);
+ assert.equal((await f.req(path+'/correspondence',sender)).status,404);
+ assert.equal((await f.req(path+'/correspondence',reporter,'POST',{asReviewer:true,body:'Fake review'})).status,404);
+ assert.equal((await f.req(path,reporter)).status,404);
+});
+test('platform suspension revokes sessions, shows the user notice, and can be lifted or expire',async t=>{
+ const f=await fixture(t),admin=await operator(f),member=await f.actor('suspended_fixture');
+ const path=`/admin/users/${member.id}/suspension`;
+ const input={reason:'Pattern of policy violations',message:'Your account is suspended for harassment.',duration:'30_days'};
+ assert.equal((await f.req(path,member,'POST',input)).status,403);
+ const created=await f.ok(path,admin,'POST',input);
+ assert.equal((await f.req('/me',member)).status,401);
+ const denied=await f.req('/auth/login',null,'POST',{username:member.username,password});
+ assert.equal(denied.status,403);
+ assert.match(denied.data.error,/suspended for harassment/);
+ assert.match(denied.data.error,/Access returns/);
+ const listed=await f.ok('/admin/users?status=Suspended',admin);
+ assert.equal(listed.rows[0].id,member.id);
+ await f.ok(path+'/lift',admin,'POST',{suspensionId:created.id});
+ await f.ok('/auth/login',null,'POST',{username:member.username,password});
+ const timed=await f.ok(path,admin,'POST',input);
+ f.db.prepare('UPDATE account_suspensions SET until_at=? WHERE id=?').run(Date.now()-1,timed.id);
+ await f.ok('/auth/login',null,'POST',{username:member.username,password});
+ assert.equal((await f.ok(path,admin)).history.length,2);
+});
