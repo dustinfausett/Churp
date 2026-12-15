@@ -76,6 +76,7 @@ export function installReports({app,db,dataDir,encryption,encryptionRequired,fam
  }
  const limited=rateLimit({windowMs:15*60000,limit:20,keyGenerator:req=>req.user.id,message:{error:'Please wait before submitting more reports.'}});
  app.get('/api/reports/context/:channel/:id',async(req,res)=>{const a=access(req,req.params.channel,Number(req.params.id)),key=await identity();access(req,req.params.channel,Number(req.params.id));res.json({public_key:key.public_key,trees:a.trees,can_block:!a.guardian&&a.m.user_id!==req.user.id,sender_name:one('SELECT name FROM users WHERE id=?',a.m.user_id)?.name});});
+ app.post('/api/reports/:id/correspondence',limited,sendCorrespondence);
  app.post('/api/reports/:channel/:id',limited,async(req,res)=>{
   const {channel}=req.params,id=Number(req.params.id),a=access(req,channel,id),{reason,details='',consent,community_id=null,ciphertext}=req.body;
   if(consent!==true)fail(400,'Confirm sharing this selected message with the reviewers.');
@@ -178,7 +179,7 @@ export function installReports({app,db,dataDir,encryption,encryptionRequired,fam
   res.set('Cache-Control','private, no-store').json({messages:rows.slice(0,50).reverse().map(row=>({id:row.id,role:row.role,
     body:vault.open('report-correspondence',row.id,row.contents),at:row.created_at})),more:rows.length>50,nextOffset:offset+50});
  });
- app.post('/api/reports/:id/correspondence',limited,(req,res)=>{
+ function sendCorrespondence(req,res){
   const r=correspondenceAccess(req),reviewer=req.body.asReviewer===true;
   if(reviewer?!canReview(req.user.id,r):r.reporter_id!==req.user.id)fail(404,'Report not found.');
   const body=req.body.body;
@@ -189,7 +190,7 @@ export function installReports({app,db,dataDir,encryption,encryptionRequired,fam
    audit(r,req.user.id,`correspondence:${role}`);
   });
   refresh();res.status(201).json({message:{id,role,body:body.trim(),at:time}});
- });
+ }
  app.patch('/api/reports/:id',async(req,res)=>{flagArchived();const r=one('SELECT * FROM safety_reports WHERE id=?',req.params.id);if(!r||!canReview(req.user.id,r))fail(404,'Report not found.');const {status,note='',action='none',expected_version}=req.body;if(!reportStatuses.includes(status)||!['none','remove_message'].includes(action)||typeof note!=='string'||note.length>2000||!Number.isSafeInteger(expected_version))fail(400,'Choose a status and a review note under 2,000 characters.');if(action==='remove_message'&&status!=='resolved')fail(400,'Resolve the report when removing a message.');
   transaction(()=>{const current=one('SELECT * FROM safety_reports WHERE id=?',r.id);if(!canReview(req.user.id,current))fail(404,'Report not found.');if(current.version!==expected_version)fail(409,'This report changed. Reopen it before saving.');if(current.archived_at&&(terminal(status)||action!=='none'))fail(400,'An archived report can be moved to Open or In review.');const contents=unpack(current);if(action==='remove_message'){
    if(current.channel==='nest'){

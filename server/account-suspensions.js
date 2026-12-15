@@ -10,11 +10,14 @@ export function accountSuspensions(db,dataDir){
  );
  CREATE INDEX IF NOT EXISTS account_suspensions_account ON account_suspensions(user_id,created_at DESC);`);
  const one=(sql,...args)=>db.prepare(sql).get(...args),run=(sql,...args)=>db.prepare(sql).run(...args);
- const vault=keyVault(dataDir,!!one('SELECT 1 FROM account_suspensions LIMIT 1'));
+ let protectedVault;
+ const existing=!!one('SELECT 1 FROM account_suspensions LIMIT 1');
+ const vault=()=>protectedVault??=keyVault(dataDir,existing);
+ if(existing)vault();
  const active=id=>one(`SELECT * FROM account_suspensions WHERE user_id=? AND lifted_at IS NULL
   AND (until_at IS NULL OR until_at>?) ORDER BY created_at DESC LIMIT 1`,id,Date.now());
  const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
- const decode=row=>JSON.parse(vault.open('account-suspension',row.id,row.contents));
+ const decode=row=>JSON.parse(vault().open('account-suspension',row.id,row.contents));
  function assertAllowed(id){
   const row=active(id);
   if(!row)return;
@@ -67,7 +70,7 @@ export function accountSuspensions(db,dataDir){
    transaction(()=>{
     if(active(user.id))fail(409,'This account is already suspended. Lift the suspension before replacing it.');
     run('INSERT INTO account_suspensions VALUES (?,?,?,?,?,?,?,NULL,NULL)',id,user.id,req.user.id,reportId??null,
-     vault.seal('account-suspension',id,JSON.stringify({reason:reason.trim(),message:message.trim()})),time,until);
+     vault().seal('account-suspension',id,JSON.stringify({reason:reason.trim(),message:message.trim()})),time,until);
     run('DELETE FROM sessions WHERE user_id=?',user.id);
     run('DELETE FROM temporary_passwords WHERE user_id=?',user.id);
    });
