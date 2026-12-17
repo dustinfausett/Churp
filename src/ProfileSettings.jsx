@@ -14,6 +14,7 @@ import {FamilyAlertAvatar,familyNeedsAction} from './FamilyAlert';
 import UnreadEgg from './UnreadEgg';
 import {NotificationScreen,NotificationPrivacySettings} from './notifications';
 import { AccountSecuritySettings } from './AccountSecurity';
+import { AppleAccountSettings } from './AppleSignIn';
 import { GoogleAccountSettings } from './GoogleSignIn';
 import { EncryptionSettings } from './encryption/EncryptionGate';
 import {legalLinks,policyStatus} from '../shared/legal';
@@ -48,7 +49,7 @@ export default function ProfileSettings({user,trees=[],config,appearance,onClose
         {section==='reports'&&<SafetyReports/>}
         {section==='profile' && <ProfileScreen user={user} trees={trees} onSave={onSave} onDone={onClose} notify={notify}/>}
         {section==='pet' && <PetScreen user={user} onSave={onSave} onAccountUpdate={onAccountUpdate} onDone={onClose} notify={notify}/>}
-        {section==='account' && <><div className="settings-account-id"><span>Signed in as</span><strong>@{user.username}</strong></div><UsernameSettings user={user} onAccountUpdate={onAccountUpdate}/><GoogleAccountSettings user={user} config={config} onAccountUpdate={onAccountUpdate}/><AccountSecuritySettings user={user} config={config} onAccountUpdate={onAccountUpdate}/>{user.reports?.platform_admin&&<BackupSettings/>}<DeleteAccountSettings config={config} onDeleted={onDeleted} initialOpen={initialAccountDeletion}/></>}
+        {section==='account' && <><div className="settings-account-id"><span>Signed in as</span><strong>@{user.username}</strong></div><UsernameSettings user={user} onAccountUpdate={onAccountUpdate}/><GoogleAccountSettings user={user} config={config} onAccountUpdate={onAccountUpdate}/><AppleAccountSettings user={user} config={config} onAccountUpdate={onAccountUpdate}/><AccountSecuritySettings user={user} config={config} onAccountUpdate={onAccountUpdate}/>{user.reports?.platform_admin&&<BackupSettings/>}<DeleteAccountSettings config={config} onDeleted={onDeleted} initialOpen={initialAccountDeletion}/></>}
         {section==='family' && <FamilySettings user={user}/>}
         {section==='security' && <><NotificationPrivacySettings user={user} onAccountUpdate={onAccountUpdate}/><p className="settings-intro">Choose who manages your message keys and how you recover encrypted conversations.</p>{config.encryptionRequired?<EncryptionSettings/>:<p className="info-banner">Encrypted messaging is not enabled in this environment.</p>}</>}
         {section==='legal' && <section className="settings-section"><p>Read Churp’s policies without signing in. Each document opens in a separate tab.</p><nav className="policy-links" aria-label="Churp policies">{legalLinks.map(link=><a key={link.path} href={link.path} target="_blank" rel="noopener noreferrer">{link.title}<ChevronRight size={17}/></a>)}</nav><p className="small-text muted">{policyStatus}</p></section>}

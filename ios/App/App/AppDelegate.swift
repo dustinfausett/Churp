@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import AuthenticationServices
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -57,4 +58,81 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
     }
 
+}
+
+@objc(ChurpBridgeViewController)
+class ChurpBridgeViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        bridge?.registerPluginInstance(ChurpAppleSignInPlugin())
+    }
+}
+
+@objc(ChurpAppleSignInPlugin)
+class ChurpAppleSignInPlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    let identifier = "ChurpAppleSignInPlugin"
+    let jsName = "ChurpAppleSignIn"
+    let pluginMethods = [CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise)]
+
+    private var pending: CAPPluginCall?
+    private var controller: ASAuthorizationController?
+    private weak var anchor: UIWindow?
+
+    @objc func authorize(_ call: CAPPluginCall) {
+        guard let nonce = call.getString("nonce"), nonce.count == 43 else {
+            call.reject("Apple sign-in expired. Try again.")
+            return
+        }
+        DispatchQueue.main.async {
+            guard self.pending == nil, let window = self.bridge?.viewController?.view.window else {
+                call.reject("Apple sign-in is unavailable. Try again.")
+                return
+            }
+            let request = ASAuthorizationAppleIDProvider().createRequest()
+            request.requestedScopes = [.fullName, .email]
+            request.nonce = nonce
+            let controller = ASAuthorizationController(authorizationRequests: [request])
+            self.pending = call
+            self.anchor = window
+            self.controller = controller
+            controller.delegate = self
+            controller.presentationContextProvider = self
+            controller.performRequests()
+        }
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        return anchor ?? ASPresentationAnchor()
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        let call = finish()
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }),
+              let code = credential.authorizationCode.flatMap({ String(data: $0, encoding: .utf8) }) else {
+            call?.reject("Apple did not return sign-in credentials.")
+            return
+        }
+        var result: [String: Any] = ["identityToken": token, "authorizationCode": code]
+        if let first = credential.fullName?.givenName { result["firstName"] = first }
+        if let last = credential.fullName?.familyName { result["lastName"] = last }
+        call?.resolve(result)
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        let call = finish()
+        if (error as? ASAuthorizationError)?.code == .canceled {
+            call?.resolve(["cancelled": true])
+        } else {
+            call?.reject("Apple sign-in could not finish. Try again.")
+        }
+    }
+
+    private func finish() -> CAPPluginCall? {
+        let call = pending
+        pending = nil
+        controller = nil
+        anchor = nil
+        return call
+    }
 }

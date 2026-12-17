@@ -1,7 +1,7 @@
 import { rateLimit } from 'express-rate-limit';
 import { hash, token, passwordHash, passwordMatches } from './security.js';
 
-export const hasAccountEmail=user=>[user.email,user.pending_email,user.google_email].some(value=>typeof value==='string'&&value.trim());
+export const hasAccountEmail=user=>[user.email,user.pending_email,user.google_email,user.apple_email].some(value=>typeof value==='string'&&value.trim());
 
 export function normalizeEmail(value) {
   if(typeof value!=='string' || value.trim().length>254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value.trim()))throw Object.assign(new Error('Enter a valid recovery email address.'),{status:400});

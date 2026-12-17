@@ -1,0 +1,23 @@
+.apple-sign-in {
+  margin-block: 8px;
+}
+
+.apple-sign-in-button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid #000;
+  border-radius: 22px;
+  background: #000;
+  color: #fff;
+  font: 500 16px -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+}
+
+.apple-sign-in-mark {
+  font-size: 21px;
+}
