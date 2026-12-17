@@ -202,7 +202,7 @@ export function createApp(options = {}) {
   const accountSecurity=installAccountSecurity({app,db,auth,session,transaction,publicUser,refreshUser,endSessions:id=>{for(const stream of streams.get(id) || [])stream.end();},appUrl,testing:options.testing,mailer:options.mailer === undefined ? accountMailer() : options.mailer});
   const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: options.testing ? 1000 : 30, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many attempts. Please try again in 15 minutes.' } });
   app.get('/api/health', (req, res) => res.json({ status: one('SELECT 1 AS ok').ok === 1 ? 'ok' : 'error' }));
-  app.get('/api/config', (req, res) => res.json({ googleClientId: googleClientId || null, appleSignInEnabled: !!apple, vapidPublicKey: pushEnabled ? vapidPublic : null, recoveryEmailEnabled:accountSecurity.enabled,encryptionRequired }));
+  app.get('/api/config', (req, res) => res.json({ googleClientId: googleClientId || null, appleSignInEnabled: !!apple, appleWebSignInEnabled: !!apple?.webClientId, vapidPublicKey: pushEnabled ? vapidPublic : null, recoveryEmailEnabled:accountSecurity.enabled,encryptionRequired }));
   installWebsite(app,{production,appUrl,explicitAppUrl:!!(options.appUrl || process.env.APP_URL)});
   app.post('/api/auth/register', authLimit, async (req, res) => {
     let username;try{username=normalizeUsername(req.body.username);}catch(e){fail(400,e.message);}

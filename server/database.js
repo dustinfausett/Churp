@@ -111,6 +111,7 @@ export function openDatabase(path) {
   addColumn('users', 'apple_id', 'TEXT');
   addColumn('users', 'apple_email', 'TEXT');
   addColumn('users', 'apple_refresh_token', 'TEXT');
+  addColumn('users', 'apple_client_id', 'TEXT');
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_apple_id ON users(apple_id) WHERE apple_id IS NOT NULL;
     CREATE TABLE IF NOT EXISTS apple_auth_challenges (
       nonce_hash TEXT PRIMARY KEY,
@@ -125,6 +126,17 @@ export function openDatabase(path) {
       secret TEXT NOT NULL,
       next_attempt INTEGER NOT NULL
     );`);
+  addColumn('apple_auth_challenges', 'web_state_hash', 'TEXT');
+  addColumn('apple_auth_challenges', 'web_result', 'TEXT');
+  addColumn('apple_revocations', 'client_id', 'TEXT');
+  addColumn('apple_revocations', 'vault_id', 'TEXT');
+  db.exec(`CREATE TABLE IF NOT EXISTS apple_additional_tokens (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    PRIMARY KEY(user_id,client_id)
+  )`);
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS apple_challenges_web_state ON apple_auth_challenges(web_state_hash) WHERE web_state_hash IS NOT NULL');
   db.exec(`CREATE TABLE IF NOT EXISTS phone_drafts (
     id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     client_id TEXT NOT NULL, request_hash TEXT NOT NULL, payload_cipher TEXT NOT NULL,

@@ -6,8 +6,9 @@ import { ForgotPasswordDialog, TemporaryPasswordChange } from './AccountSecurity
 import GoogleSignIn from './GoogleSignIn';
 import { AppleSignIn, appleAvailable } from './AppleSignIn';
 
-export default function Auth({ onLogin, config }) {
+export default function Auth({ onLogin, config, appleError }) {
   const [signup, setSignup] = useState(()=>new URLSearchParams(location.search).get('signup')==='1');
+  const [appleReturnError,setAppleReturnError]=useState(appleError);
   const [forgot,setForgot]=useState(false);
   const [changeToken,setChangeToken]=useState(null);
   if(changeToken)return <TemporaryPasswordChange token={changeToken} onLogin={onLogin} onCancel={()=>setChangeToken(null)}/>;
@@ -22,6 +23,7 @@ export default function Auth({ onLogin, config }) {
     <main className="auth-main"><span className="auth-corner">A space to call yours <Sprout size={16} /></span><div className="auth-form-wrap">
       <div className="auth-mobile-logo"><Logo /></div><span className="eyebrow">LET’S GET TOGETHER</span><h2>{signup ? 'Find your people.' : 'Welcome home.'}</h2><p className="muted">{signup ? 'Create an account. Start something good.' : 'Sign in and pick up where you left off.'}</p>
       {config.googleClientId ? <GoogleSignIn key={signup ? 'google-signup' : 'google-login'} clientId={config.googleClientId} createAccount={signup} onNativeResult={result=>onLogin(result.user)} onCredential={async credential=>onLogin((await post('/auth/google',{credential})).user)}/> : <div className="google-unavailable"><span className="google-g">G</span><span>Google Sign-in <small>Awaiting setup</small></span><LockKeyhole size={15} /></div>}
+      {appleReturnError && <p className="error-banner" role="alert">{appleReturnError}</p>}
       {appleAvailable(config) && <AppleSignIn key={signup ? 'apple-signup' : 'apple-login'} purpose={signup ? 'signup' : 'login'} onResult={result=>onLogin(result.user)}/>}
       {(config.googleClientId || appleAvailable(config)) && signup && <p className="small-text muted google-existing-account">Already use Churp? Sign in to your existing account first, then connect another sign-in option in Account settings.</p>}
       <div className="divider"><span>or continue with your username</span></div>
@@ -45,7 +47,7 @@ export default function Auth({ onLogin, config }) {
         {!signup && <p className="auth-session-note"><ShieldCheck size={14} /> You’ll stay signed in on this device.</p>}
       </Form>
       {!signup && <button type="button" className="text-button auth-forgot-password" onClick={()=>setForgot(true)}>Forgot password?</button>}
-      <p className="auth-switch">{signup ? 'Already part of the nest?' : 'New around here?'} <button onClick={() => setSignup(!signup)}>{signup ? 'Sign in' : 'Create an account'} <ArrowRight size={14} /></button></p>
+      <p className="auth-switch">{signup ? 'Already part of the nest?' : 'New around here?'} <button onClick={() => { setAppleReturnError(''); setSignup(!signup); }}>{signup ? 'Sign in' : 'Create an account'} <ArrowRight size={14} /></button></p>
       <nav className="auth-policy-links" aria-label="Churp policies"><a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a><a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a><a href="/sms-terms" target="_blank" rel="noopener noreferrer">Phone Texting</a><a href="/delete-account">Delete account</a></nav><p className="auth-fine">Read our terms, privacy practices and phone texting guidance.</p>
     </div><div className="auth-bottom">Churp · A little closer, together.</div></main>
     {forgot && <ForgotPasswordDialog config={config} onClose={()=>setForgot(false)}/>}
