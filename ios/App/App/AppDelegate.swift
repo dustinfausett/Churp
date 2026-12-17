@@ -72,7 +72,7 @@ class ChurpBridgeViewController: CAPBridgeViewController {
 class ChurpAppleSignInPlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     let identifier = "ChurpAppleSignInPlugin"
     let jsName = "ChurpAppleSignIn"
-    let pluginMethods = [CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise)]
 
     private var pending: CAPPluginCall?
     private var controller: ASAuthorizationController?
