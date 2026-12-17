@@ -89,14 +89,14 @@ export default function App() {
         setUser(account);
         setView(prev => ({ ...prev, cid: prev.cid || account.last_community_id }));
         if (appleResult?.purpose === 'delete') {
-          setModal({kind:'delete-account', appleProof:appleResult.deletion_token});
+          setModal({kind:'delete-account', appleProof:appleResult.deletion_token, appleError:appleResult.error});
         } else if (appleResult?.purpose === 'link' && appleResult.user) {
           notify('Apple is connected to your account.');
         }
       }
       catch (err) { if (err.status !== 401) throw err; }
       if (appleResult?.error) {
-        if (['link', 'delete'].includes(appleResult.purpose)) notify(appleResult.error, true);
+        if (appleResult.purpose === 'link') notify(appleResult.error, true);
         setAppleError(appleResult.error);
       }
     } catch (err) { setError(err.message); } finally { setBooting(false); }
@@ -210,7 +210,7 @@ export default function App() {
   if(accountAction)return <AccountLink action={accountAction} onDone={async reset=>{setAccountAction(null);if(reset)setUser(null);await boot();}}/>;
   if (!user) return <Auth config={config} appleError={appleError} onLogin={(u,notice) => { if(notice)notify(notice);setUser(u); setView({ cid: u.last_community_id, gid: null }); }} />;
   if(needsAccountSetup(user))return <AccountNameSetup key={user.id} user={user} onSaved={(updated,notice)=>{setUser(updated);if(notice)notify(notice);void reload();}} onLogout={logout}/>;
-  if(modal?.kind==='delete-account')return <main className="encryption-gate"><Logo/><DeleteAccountDialog config={config} appleProof={modal.appleProof} onDeleted={accountDeleted} onClose={()=>setModal(null)}/></main>;
+  if(modal?.kind==='delete-account')return <main className="encryption-gate"><Logo/><DeleteAccountDialog config={config} appleProof={modal.appleProof} appleError={modal.appleError} onDeleted={accountDeleted} onClose={()=>setModal(null)}/></main>;
   return <EncryptionGate key={user.id} user={user} required={!!config.encryptionRequired} onLogout={logout} onDeleteAccount={()=>setModal({kind:'delete-account'})}><FamilyGate user={user} onUser={setUser} onLogout={logout} onDeleteAccount={()=>setModal({kind:'delete-account'})}><NestHistorySync version={version}/><div className={`app phase-one ${keyboard.composing&&!modal?'keyboard-open':''} ${user.pet_animations===false?'pet-motion-off':''} ${tab==='tree'&&group ? 'showing-chat' : ''} ${journey ? 'bird-in-transit' : ''}`} style={{'--nest-entry-duration':`${NEST_MOTION.slide}ms`,'--keyboard-viewport-height':`${keyboard.height}px`,'--keyboard-top':`${keyboard.top}px`}}>
     <Reporting notify={notify}/><DeviceNotifications user={user} config={config}/>
     <header className="topbar"><div className="brand-zone"><button className="icon-button mobile-only" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={22} /></button><span className={community&&tab==='tree' ? 'desktop-logo' : ''}><Logo /></span>{community&&tab==='tree' && <div className="mobile-community-switcher" ref={mobileSwitcherRef}>

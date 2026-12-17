@@ -27,11 +27,12 @@ export function finishAppleWeb() {
       const pending = JSON.parse(sessionStorage.getItem(pendingKey));
       sessionStorage.removeItem(pendingKey);
       purpose = pending?.purpose;
-      if (purpose === 'signup') url.searchParams.set('signup', '1');
       if (!Object.hasOwn(paths, purpose) || typeof pending.nonce !== 'string') throw new Error('Apple sign-in expired. Start again in this tab.');
       const result = await post(paths[purpose] + '/web', { nonce: pending.nonce });
+      if (result.cancelled && purpose === 'signup') url.searchParams.set('signup', '1');
       return { ...result, purpose };
     } catch (error) {
+      if (purpose === 'signup') url.searchParams.set('signup', '1');
       return { purpose, error: error.message };
     } finally {
       history.replaceState(history.state, '', url);
