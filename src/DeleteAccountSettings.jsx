@@ -8,8 +8,8 @@ export default function DeleteAccountSettings({config,onDeleted,initialOpen=fals
  const [open,setOpen]=useState(initialOpen);
  return <section className="settings-section account-deletion"><h4>Delete account</h4><p className="small-text muted">Permanently remove your account and sign-in access. Shared messages remain as Unknown with the crow profile picture.</p><button type="button" className="text-button danger" onClick={()=>setOpen(true)}>Delete my account</button>{open&&<DeleteAccountDialog config={config} onClose={()=>setOpen(false)} onDeleted={onDeleted}/>}</section>;
 }
-export function DeleteAccountDialog({config,onClose,onDeleted}){
- const [summary,setSummary]=useState(null),[transfers,setTransfers]=useState({}),[password,setPassword]=useState(''),[confirmation,setConfirmation]=useState(''),[proof,setProof]=useState(null),[googleToken,setGoogleToken]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+export function DeleteAccountDialog({config,onClose,onDeleted,appleProof,appleError}){
+ const [summary,setSummary]=useState(null),[transfers,setTransfers]=useState({}),[password,setPassword]=useState(''),[confirmation,setConfirmation]=useState(''),[proof,setProof]=useState(null),[googleToken,setGoogleToken]=useState(appleProof ?? null),[busy,setBusy]=useState(false),[error,setError]=useState(appleError || '');
  useEffect(()=>{let active=true;api('/me/deletion').then(r=>{if(active)setSummary(r);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[]);
  const ready=summary&&summary.owned_trees.every(t=>!t.members.length||transfers[t.id])&&confirmation==='DELETE'&&(summary.has_password?password:googleToken);
  async function remove(e){e.preventDefault();if(!ready||busy)return;setBusy(true);setError('');try{await api('/me/deletion',{method:'DELETE',body:{currentPassword:password,confirmation,transfers,deletion_token:googleToken}});await onDeleted();}catch(e){setError(e.message);if(!summary.has_password){setGoogleToken(null);setProof(null);}}finally{setBusy(false);}}

@@ -75,3 +75,90 @@ test('Apple relay email, one-time sign-in challenges and account deletion', asyn
   assert.deepEqual(revoked, ['fixture-refresh']);
   assert.equal(serverApp.db.prepare('SELECT apple_id FROM users WHERE id=?').get(user.id).apple_id, null);
 });
+
+test('Apple web callback is single-use and opens the same account as native sign-in', async t => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'churp-apple-web-'));
+  const profile = { sub: 'grouped-apple-subject', email: 'grouped@privaterelay.appleid.com', email_verified: true, refreshToken: 'web-refresh' };
+  const revoked = [];
+  const serverApp = createApp({
+    dataDir, testing: true, production: false, mailer: null,
+    appleProvider: {
+      webClientId: 'com.churptree.web',
+      webOrigin: 'https://app.churptree.com',
+      webAuthorizationUrl: ({ state }) => 'https://appleid.apple.com/auth/authorize?state=' + state,
+      authorizeWeb: async ({ authorizationCode }) => {
+        assert.equal(authorizationCode, 'fixture-web-code');
+        return profile;
+      },
+      authorize: async () => ({ ...profile, refreshToken: 'native-refresh' }),
+      revoke: async (...args) => { revoked.push(args); },
+    },
+  });
+  const server = serverApp.app.listen(0, '127.0.0.1');
+  t.after(async () => {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    serverApp.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const root = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  async function json(path, body, method = 'POST') {
+    const response = await fetch(root + '/api' + path, {
+      method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+    const session = response.headers.get('set-cookie');
+    if (session) cookie = session.split(';')[0];
+    return { status: response.status, body: await response.json() };
+  }
+  function callback(state, fields) {
+    return fetch(root + '/auth/apple/web/callback', {
+      method: 'POST', redirect: 'manual',
+      headers: { origin: 'https://appleid.apple.com', 'sec-fetch-site': 'cross-site' },
+      body: new URLSearchParams({ state, ...fields }),
+    });
+  }
+
+  const web = '/auth/apple/web';
+  const pending = await json(web + '/challenge', { createAccount: true });
+  assert.equal(pending.status, 200, JSON.stringify(pending.body));
+  const { nonce, url } = pending.body;
+  const state = new URL(url).searchParams.get('state');
+  assert.notEqual(nonce, state);
+  assert.equal((await json(web, { nonce })).status, 403);
+  assert.equal((await json('/auth/apple', { nonce, identityToken: 'fixture' })).status, 403);
+  assert.equal((await callback('bad-state', { code: 'fixture-web-code' })).status, 400);
+  const returned = await callback(state, { code: 'fixture-web-code', user: JSON.stringify({ name: { firstName: 'Avery', lastName: 'Example' } }) });
+  assert.equal(returned.status, 303);
+  assert.equal(returned.headers.get('location'), '/?apple_return=1');
+  assert.equal((await callback(state, { code: 'fixture-web-code' })).status, 400);
+  const registered = await json(web, { nonce });
+  assert.equal(registered.status, 200, JSON.stringify(registered.body));
+  const user = registered.body.user;
+  assert.equal(user.account_email_present, true);
+  assert.equal(user.first_name, 'Avery');
+  assert.equal((await json(web, { nonce })).status, 403);
+
+  cookie = '';
+  const native = await json('/auth/apple/challenge', {});
+  const login = await json('/auth/apple', { nonce: native.body.nonce, identityToken: 'fixture', authorizationCode: 'fixture' });
+  assert.equal(login.body.user?.id, user.id);
+  cookie = '';
+  const webLogin = await json(web + '/challenge', {});
+  const loginState = new URL(webLogin.body.url).searchParams.get('state');
+  assert.equal((await callback(loginState, { code: 'fixture-web-code' })).status, 303);
+  assert.equal((await json(web, { nonce: webLogin.body.nonce })).body.user?.id, user.id);
+  const deletion = '/me/deletion/apple/web';
+  const proof = await json(deletion + '/challenge', {});
+  const deletionState = new URL(proof.body.url).searchParams.get('state');
+  assert.equal((await callback(deletionState, { code: 'fixture-web-code' })).status, 303);
+  const confirmed = await json(deletion, { nonce: proof.body.nonce });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+  const deleted = await json('/me/deletion', { confirmation: 'DELETE', deletion_token: confirmed.body.deletion_token }, 'DELETE');
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+  assert.deepEqual(revoked.sort((a, b) => a[0].localeCompare(b[0])), [
+    ['native-refresh', 'com.churptree.app'],
+    ['web-refresh', 'com.churptree.web'],
+  ]);
+});
