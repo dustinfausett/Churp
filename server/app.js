@@ -22,6 +22,7 @@ import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import webPush from 'web-push';
 import {createBadges} from './badges.js';
+import { appleProvider, installAppleAuth } from './apple-auth.js';
 import { installGoogleAuth } from './google-auth.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, readSync, closeSync } from 'node:fs';
@@ -85,6 +86,7 @@ export function createApp(options = {}) {
   const trustProxy = options.trustProxy ?? process.env.TRUST_PROXY ?? '0';
   if (!/^\d+$/.test(String(trustProxy)) || Number(trustProxy) > 10) throw new Error('TRUST_PROXY must be a proxy hop count between 0 and 10.');
   app.set('trust proxy', Number(trustProxy));
+  const apple = options.testing && options.appleProvider ? options.appleProvider : appleProvider();
   const googleClientId = options.googleClientId ?? process.env.GOOGLE_CLIENT_ID;
   const appUrl = options.appUrl || process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`;
   const production = options.production ?? process.env.NODE_ENV === 'production';
@@ -105,7 +107,7 @@ export function createApp(options = {}) {
     return BIRDS.filter(b => birdAvailable(b,userId)&&(b.free || earned.has(b.id))).map(b => b.id);
   };
   let family,reports,calendars;
-  const publicUser = u => ({ family:family?.summary(u.id),reports:reports?.summary(u.id), has_password:!!u.password,has_google:!!u.google_id,google_email:u.google_email || null,recovery_email:u.email || null,recovery_email_verified:!!u.email_verified_at,pending_recovery_email:u.pending_email || null,account_email_present:hasAccountEmail(u),notification_previews:!!u.notification_previews,id: u.id, username: u.username, name: accountDisplayName(u), first_name:u.first_name, last_name:u.last_name, display_name:u.first_name?u.display_name:u.display_name??u.name, tree_display_names:Object.fromEntries(all('SELECT community_id,display_name FROM tree_display_names WHERE user_id=?',u.id).map(row=>[row.community_id,row.display_name])), avatar_id: u.avatar_id,
+  const publicUser = u => ({ family:family?.summary(u.id),reports:reports?.summary(u.id), has_password:!!u.password,has_google:!!u.google_id,has_apple:!!u.apple_id,google_email:u.google_email || null,recovery_email:u.email || null,recovery_email_verified:!!u.email_verified_at,pending_recovery_email:u.pending_email || null,account_email_present:hasAccountEmail(u),notification_previews:!!u.notification_previews,id: u.id, username: u.username, name: accountDisplayName(u), first_name:u.first_name, last_name:u.last_name, display_name:u.first_name?u.display_name:u.display_name??u.name, tree_display_names:Object.fromEntries(all('SELECT community_id,display_name FROM tree_display_names WHERE user_id=?',u.id).map(row=>[row.community_id,row.display_name])), avatar_id: u.avatar_id,
     pet_animations:!!u.pet_animations, bird_id: activeBird(u.bird_id,u.id), visible_birds:BIRDS.filter(b=>birdIsVisible(b,birdNow(),b.secret?earnedBirds(u.id):[])).map(b=>b.id), bird_seasons:Object.fromEntries(BIRDS.filter(b=>b.seasonal).map(b=>[b.id,seasonalLabel(b,birdNow())])), avatar_choice:u.avatar_choice, avatar_style: u.avatar_style, unlocked_birds: unlockedBirds(u.id), last_community_id: u.last_community_id });
   const transaction = fn => {
     const requester=requestContext.getStore()?.user;if(requester&&one('SELECT deleted_at FROM users WHERE id=?',requester.id)?.deleted_at)fail(401,'This account is no longer available.');
@@ -200,7 +202,7 @@ export function createApp(options = {}) {
   const accountSecurity=installAccountSecurity({app,db,auth,session,transaction,publicUser,refreshUser,endSessions:id=>{for(const stream of streams.get(id) || [])stream.end();},appUrl,testing:options.testing,mailer:options.mailer === undefined ? accountMailer() : options.mailer});
   const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: options.testing ? 1000 : 30, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many attempts. Please try again in 15 minutes.' } });
   app.get('/api/health', (req, res) => res.json({ status: one('SELECT 1 AS ok').ok === 1 ? 'ok' : 'error' }));
-  app.get('/api/config', (req, res) => res.json({ googleClientId: googleClientId || null, vapidPublicKey: pushEnabled ? vapidPublic : null, recoveryEmailEnabled:accountSecurity.enabled,encryptionRequired }));
+  app.get('/api/config', (req, res) => res.json({ googleClientId: googleClientId || null, appleSignInEnabled: !!apple, vapidPublicKey: pushEnabled ? vapidPublic : null, recoveryEmailEnabled:accountSecurity.enabled,encryptionRequired }));
   installWebsite(app,{production,appUrl,explicitAppUrl:!!(options.appUrl || process.env.APP_URL)});
   app.post('/api/auth/register', authLimit, async (req, res) => {
     let username;try{username=normalizeUsername(req.body.username);}catch(e){fail(400,e.message);}
@@ -236,6 +238,7 @@ export function createApp(options = {}) {
     if(temporaryPasswordToken)return res.set('Cache-Control','no-store').json({temporaryPasswordToken});
     fail(401,'Your username or password is incorrect.');
   });
+  const appleAuth = installAppleAuth({ app, db, auth, limited:authLimit, session, transaction, refreshUser, dataDir, sessionAge:SESSION_AGE, provider:apple });
   installGoogleAuth({app,db,auth,limited:authLimit,clientId:googleClientId,production,session,publicUser,refreshUser,transaction,testing:options.testing,verifyToken:options.googleVerifyToken});
   installNativeAuth({app,db,auth,limited:authLimit,clientId:googleClientId,appUrl,transaction,session,publicUser,refreshUser,testing:options.testing,verifyToken:options.googleVerifyToken});
   app.post('/api/auth/logout', auth, (req, res) => {
@@ -278,7 +281,7 @@ export function createApp(options = {}) {
   });
   app.get('/api/backups/status',(req,res)=>{if(!reports.isPlatform(req.user.id))fail(404,'Backup settings not found.');res.json(app.locals.backups?.snapshot()||{enabled:false,configured:false,running:false,phase:'idle'});});
   app.post('/api/backups/run',rateLimit({windowMs:3600000,limit:4,keyGenerator:req=>req.user.id,message:{error:'Please wait before starting another backup.'}}),(req,res)=>{if(!reports.isPlatform(req.user.id))fail(404,'Backup settings not found.');try{if(!app.locals.backups)fail(409,'Off-site backups are not configured.');res.status(202).json(app.locals.backups.run());}catch(error){if(!error.status)error.status=409;throw error;}});
-  const accountDeletion=installAccountDeletion({app,db,uploadDir,transaction,family,refresh,endSessions:id=>{for(const stream of streams.get(id)||[])stream.end();},googleClientId,googleVerifyToken:options.googleVerifyToken,testing:options.testing});
+  const accountDeletion=installAccountDeletion({app,db,appleAuth,uploadDir,transaction,family,refresh,endSessions:id=>{for(const stream of streams.get(id)||[])stream.end();},googleClientId,googleVerifyToken:options.googleVerifyToken,testing:options.testing});
   app.get('/api/sync',(req,res)=>res.json({version:`${syncEpoch}:${globalSyncRevision}:${syncRevisions.get(req.user.id)||0}`}));
   const badges=createBadges({db,family,encryptionRequired,smsUnread:uid=>sms.unread(uid),supportUnread:support.unreadCount});
   app.get('/api/badges',(req,res)=>{res.set('Cache-Control','no-store');res.json(badges.snapshot(req.user.id));});
@@ -1066,5 +1069,5 @@ export function createApp(options = {}) {
     app.use(express.static(resolve('dist'), { setHeaders: (res, path) => { if (path.endsWith('/index.html') || path.endsWith('/sw.js') || path.endsWith('/push-preview.js')) res.setHeader('Cache-Control','no-store'); } }));
     app.get('/{*path}', (req, res) => { res.setHeader('Cache-Control','no-store'); res.sendFile(resolve('dist/index.html')); });
   }
-  return { app, db, sms, phoneDrafts, scheduling, calendars, push, close: () => { reports.close();calendars.close(); nativePush.close();accountDeletion.close();phoneDrafts.close();push.close();scheduling.close();sms.close(); for (const set of streams.values()) for (const res of set) res.end(); db.close(); } };
+  return { app, db, sms, phoneDrafts, scheduling, calendars, push, close: () => { reports.close();calendars.close(); nativePush.close();accountDeletion.close();appleAuth.close();phoneDrafts.close();push.close();scheduling.close();sms.close(); for (const set of streams.values()) for (const res of set) res.end(); db.close(); } };
 }

@@ -6,7 +6,7 @@ import {rateLimit} from 'express-rate-limit';
 import {hash,token,passwordMatches} from './security.js';
 import {deletedAccountName,deletedAccountAvatar,protectedHistoryUntil} from '../shared/deleted-account.js';
 
-export function installAccountDeletion({app,db,uploadDir,transaction,family,refresh,endSessions,googleClientId,googleVerifyToken,testing}){
+export function installAccountDeletion({app,db,appleAuth,uploadDir,transaction,family,refresh,endSessions,googleClientId,googleVerifyToken,testing}){
  const one=(s,...a)=>db.prepare(s).get(...a),all=(s,...a)=>db.prepare(s).all(...a),run=(s,...a)=>db.prepare(s).run(...a),fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
  const google=new OAuth2Client(googleClientId),verify=testing&&googleVerifyToken?googleVerifyToken:async credential=>(await google.verifyIdToken({idToken:credential,audience:googleClientId})).getPayload();
  const limited=rateLimit({windowMs:15*60000,limit:testing?1000:15,keyGenerator:req=>req.user.id,message:{error:'Please wait before trying account deletion again.'}});
@@ -15,7 +15,7 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
  const ownedTrees=uid=>all('SELECT id,name FROM communities WHERE owner_id=? AND archived_at IS NULL ORDER BY name,id',uid).map(c=>({...c,members:all(`SELECT u.id,u.name,u.username FROM community_members m JOIN users u ON u.id=m.user_id WHERE m.community_id=? AND u.id<>? AND u.deleted_at IS NULL ORDER BY CASE WHEN m.role='admin' THEN 0 ELSE 1 END,u.name,u.id`,c.id,uid)}));
  function cleanup(){for(const row of all('SELECT disk_name FROM account_file_cleanup LIMIT 200')){if(basename(row.disk_name)!==row.disk_name)continue;try{unlinkSync(join(uploadDir,row.disk_name));run('DELETE FROM account_file_cleanup WHERE disk_name=?',row.disk_name);}catch(e){if(e.code==='ENOENT')run('DELETE FROM account_file_cleanup WHERE disk_name=?',row.disk_name);}}}
  cleanup();const timer=setInterval(cleanup,60000);timer.unref();
- app.get('/api/me/deletion',(req,res)=>{const u=current(req);res.json({owned_trees:ownedTrees(u.id),has_password:!!u.password,has_google:!!u.google_id,google_available:!!googleClientId,linked_children:all("SELECT child_id FROM family_links WHERE parent_id=? AND status='active'",u.id).filter(r=>family.youth(r.child_id)).length,protected:family.youth(u.id)});});
+ app.get('/api/me/deletion',(req,res)=>{const u=current(req);res.json({owned_trees:ownedTrees(u.id),has_password:!!u.password,has_google:!!u.google_id,has_apple:!!u.apple_id,google_available:!!(u.google_id&&googleClientId),linked_children:all("SELECT child_id FROM family_links WHERE parent_id=? AND status='active'",u.id).filter(r=>family.youth(r.child_id)).length,protected:family.youth(u.id)});});
  app.post('/api/me/deletion/challenge',limited,(req,res)=>{
   const u=current(req);if(!u.google_id||!googleClientId)fail(400,'Google confirmation is unavailable for this account.');const nonce=token();run('DELETE FROM account_deletion_proofs WHERE user_id=? OR expires_at<=?',u.id,Date.now());run('INSERT INTO account_deletion_proofs VALUES (?,?,?,?,NULL)',hash(nonce),u.id,sessionHash(req),Date.now()+5*60000);res.json({nonce});
  });
@@ -30,15 +30,16 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
   const u=current(req);if(req.body.confirmation!=='DELETE')fail(400,'Type DELETE to confirm permanent account deletion.');
   const transfers=req.body.transfers??{};if(!transfers||typeof transfers!=='object'||Array.isArray(transfers))fail(400,'Choose the new owner for each Tree.');
   if(u.password){if(typeof req.body.currentPassword!=='string'||req.body.currentPassword.length>128||!await passwordMatches(req.body.currentPassword,u.password))fail(403,'Your current password is incorrect.');}
-  else if(typeof req.body.deletion_token!=='string'||req.body.deletion_token.length!==43)fail(403,'Confirm your linked Google account before deleting.');
+  else if(typeof req.body.deletion_token!=='string'||req.body.deletion_token.length!==43)fail(403,'Confirm your linked sign-in before deleting.');
   transaction(()=>{
-   const fresh=current(req);if(fresh.password!==u.password||fresh.google_id!==u.google_id)fail(409,'Account security changed. Confirm your account again.');
-   if(!u.password){const p=one('SELECT * FROM account_deletion_proofs WHERE token_hash=? AND user_id=? AND session_hash=? AND verified_at IS NOT NULL',hash(req.body.deletion_token),u.id,sessionHash(req));if(!p||p.expires_at<=Date.now())fail(403,'Google confirmation expired. Confirm again.');}
+   const fresh=current(req);if(fresh.password!==u.password||fresh.google_id!==u.google_id||fresh.apple_id!==u.apple_id)fail(409,'Account security changed. Confirm your account again.');
+   if(!u.password){const p=one('SELECT * FROM account_deletion_proofs WHERE token_hash=? AND user_id=? AND session_hash=? AND verified_at IS NOT NULL',hash(req.body.deletion_token),u.id,sessionHash(req));if(!p||p.expires_at<=Date.now())fail(403,'Sign-in confirmation expired. Confirm again.');}
    deleteAccount(u,transfers);
   });
-  endSessions(u.id);refresh();cleanup();res.clearCookie('gatherly_session',{path:'/'});res.json({deleted:true});
+  void appleAuth.flushRevocations();endSessions(u.id);refresh();cleanup();res.clearCookie('gatherly_session',{path:'/'});res.json({deleted:true});
  });
  function deleteAccount(u,transfers,{archiveName=deletedAccountName}={}){
+   appleAuth.queueRevocation(u);
    const trees=ownedTrees(u.id);for(const tree of trees)if((tree.members.length||transfers[tree.id])&&!tree.members.some(m=>m.id===transfers[tree.id]))fail(409,`Choose a current member to take ownership of ${tree.name}.`);
    const now=Date.now(),historyUntil=family.youth(u.id)?protectedHistoryUntil(u.birth_date):null,keepSelf=!!historyUntil&&family.parents(u.id).length>0;
    for(const tree of trees){if(tree.members.length){run('UPDATE communities SET owner_id=? WHERE id=?',transfers[tree.id],tree.id);run("UPDATE community_members SET role='owner' WHERE community_id=? AND user_id=?",tree.id,transfers[tree.id]);}else{run('UPDATE communities SET archived_at=? WHERE id=?',now,tree.id);run('DELETE FROM invitations WHERE community_id=?',tree.id);run('DELETE FROM nest_invitations WHERE group_id IN (SELECT id FROM groups WHERE community_id=?)',tree.id);}}
@@ -59,8 +60,8 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
    run('DELETE FROM private_conversation_names WHERE conversation_id IN (SELECT id FROM private_conversations WHERE user_low=? OR user_high=?)',u.id,u.id);
    run('DELETE FROM support_tickets WHERE user_id=?',u.id);
    run('DELETE FROM temporary_passwords WHERE user_id=?',u.id);
-   run('DELETE FROM account_tokens WHERE user_id=?',u.id);run('DELETE FROM google_auth_challenges WHERE user_id=?',u.id);run('DELETE FROM account_deletion_proofs WHERE user_id=?',u.id);run('DELETE FROM sessions WHERE user_id=?',u.id);run('DELETE FROM bird_unlocks WHERE user_id=?',u.id);
-   run('UPDATE users SET deleted_at=?,deleted_protected_until=?,username=?,name=?,first_name=NULL,last_name=NULL,display_name=NULL,password=NULL,google_id=NULL,google_email=NULL,email=NULL,email_verified_at=NULL,pending_email=NULL,birth_date=NULL,avatar_id=NULL,avatar_style=\'portrait\',avatar_choice=?,bird_id=\'blue\',last_community_id=NULL,notification_previews=0 WHERE id=?',now,historyUntil,`deleted_${randomUUID().replaceAll('-','')}`,deletedAccountName,deletedAccountAvatar,u.id);
+   run('DELETE FROM account_tokens WHERE user_id=?',u.id);run('DELETE FROM google_auth_challenges WHERE user_id=?',u.id);run('DELETE FROM apple_auth_challenges WHERE user_id=?',u.id);run('DELETE FROM account_deletion_proofs WHERE user_id=?',u.id);run('DELETE FROM sessions WHERE user_id=?',u.id);run('DELETE FROM bird_unlocks WHERE user_id=?',u.id);
+   run('UPDATE users SET deleted_at=?,deleted_protected_until=?,username=?,name=?,first_name=NULL,last_name=NULL,display_name=NULL,password=NULL,google_id=NULL,google_email=NULL,apple_id=NULL,apple_email=NULL,apple_refresh_token=NULL,email=NULL,email_verified_at=NULL,pending_email=NULL,birth_date=NULL,avatar_id=NULL,avatar_style=\'portrait\',avatar_choice=?,bird_id=\'blue\',last_community_id=NULL,notification_previews=0 WHERE id=?',now,historyUntil,`deleted_${randomUUID().replaceAll('-','')}`,deletedAccountName,deletedAccountAvatar,u.id);
    run('INSERT INTO admin_archived_accounts VALUES (?,?,?)',u.id,archiveName,now);
    for(const f of all(`SELECT f.* FROM files f WHERE f.user_id=? AND NOT EXISTS(SELECT 1 FROM message_files r WHERE r.file_id=f.id) AND NOT EXISTS(SELECT 1 FROM private_message_files r WHERE r.file_id=f.id) AND NOT EXISTS(SELECT 1 FROM users r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM communities r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM subcommunities r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM groups r WHERE r.avatar_id=f.id) AND NOT EXISTS(SELECT 1 FROM creation_requests r WHERE json_extract(r.payload,'$.avatar_id')=f.id)`,u.id)){run('INSERT OR IGNORE INTO account_file_cleanup VALUES (?)',f.disk_name);run('DELETE FROM files WHERE id=?',f.id);}
  }
@@ -135,7 +136,7 @@ export function installAccountDeletion({app,db,uploadDir,transaction,family,refr
     deleteAccount(user,transfers,{archiveName:user.name});
     run('INSERT INTO admin_deletion_audit VALUES (?,?,?)',req.user.id,user.id,Date.now());
    });
-   endSessions(user.id);refresh();cleanup();res.json({deleted:true});
+   void appleAuth.flushRevocations();endSessions(user.id);refresh();cleanup();res.json({deleted:true});
   });
  }
  return {close:()=>clearInterval(timer),installAdminDeletion};

@@ -80,7 +80,7 @@
 		</dict>
 	</array>
 	<key>NSContactsUsageDescription</key>
-	<string>Choose people to import into Churp. Only contacts you select are added.</string>
+	<string>Churp reads the contacts you choose. If you confirm, their names and phone numbers are uploaded to Churp’s servers so you can save them in your personal Contacts and choose recipients.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo you choose to share in a Nest or private message.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

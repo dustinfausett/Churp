@@ -108,6 +108,23 @@ export function openDatabase(path) {
   addColumn('messages', 'urgent', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('users','notification_previews','INTEGER NOT NULL DEFAULT 1 CHECK(notification_previews IN (0,1))');
   addColumn('users', 'google_email', 'TEXT');
+  addColumn('users', 'apple_id', 'TEXT');
+  addColumn('users', 'apple_email', 'TEXT');
+  addColumn('users', 'apple_refresh_token', 'TEXT');
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_apple_id ON users(apple_id) WHERE apple_id IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS apple_auth_challenges (
+      nonce_hash TEXT PRIMARY KEY,
+      purpose TEXT NOT NULL,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+      session_hash TEXT REFERENCES sessions(token_hash) ON DELETE CASCADE,
+      security_hash TEXT,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS apple_revocations (
+      id TEXT PRIMARY KEY,
+      secret TEXT NOT NULL,
+      next_attempt INTEGER NOT NULL
+    );`);
   db.exec(`CREATE TABLE IF NOT EXISTS phone_drafts (
     id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     client_id TEXT NOT NULL, request_hash TEXT NOT NULL, payload_cipher TEXT NOT NULL,

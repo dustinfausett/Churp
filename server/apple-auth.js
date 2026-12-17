@@ -1,0 +1,167 @@
+import { createPrivateKey, createPublicKey, randomUUID, sign, verify } from 'node:crypto';
+import { hash, passwordMatches, token } from './security.js';
+import { keyVault } from './key-vault.js';
+
+const issuer = 'https://appleid.apple.com';
+const clientId = 'com.churptree.app';
+const lifetime = 5 * 60000;
+const opaque = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+export function appleProvider(env = process.env) {
+  const { CHURP_APPLE_TEAM_ID: team, CHURP_APPLE_KEY_ID: kid, CHURP_APPLE_PRIVATE_KEY: pem } = env;
+  if (!team || !kid || !pem) return null;
+  const privateKey = createPrivateKey(pem.replaceAll('\\n', '\n'));
+  let keys = [], expires = 0, refreshed = 0;
+  async function claims(jwt) {
+    const parts = typeof jwt === 'string' ? jwt.split('.') : [];
+    if (parts.length !== 3 || jwt.length > 16000) throw new Error('Invalid identity token');
+    const header = JSON.parse(Buffer.from(parts[0], 'base64url'));
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string') throw new Error('Invalid Apple signing algorithm');
+    const now = Date.now();
+    if (now >= expires || (!keys.some(key => key.kid === header.kid) && now - refreshed > 60000)) {
+      const response = await fetch(issuer + '/auth/keys', { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error('Apple signing keys unavailable');
+      keys = (await response.json()).keys;
+      refreshed = now;
+      expires = now + 3600000;
+    }
+    const key = keys.find(key => key.kid === header.kid && key.kty === 'RSA' && key.alg === 'RS256');
+    if (!key || !verify('RSA-SHA256', Buffer.from(parts.slice(0, 2).join('.')), createPublicKey({ key, format: 'jwk' }), Buffer.from(parts[2], 'base64url'))) throw new Error('Invalid Apple signature');
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url'));
+    if (payload.iss !== issuer || payload.aud !== clientId || !Number.isFinite(payload.exp) || payload.exp <= Date.now() / 1000 || typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 255) throw new Error('Invalid Apple claims');
+    return payload;
+  }
+  function request(path, fields) {
+    const iat = Math.floor(Date.now() / 1000);
+    const input = encode({ alg: 'ES256', kid }) + '.' + encode({ iss: team, sub: clientId, aud: issuer, iat, exp: iat + 300 });
+    const signature = sign('sha256', Buffer.from(input), { key: privateKey, dsaEncoding: 'ieee-p1363' });
+    return fetch(issuer + path, {
+      method: 'POST',
+      body: new URLSearchParams({ client_id: clientId, client_secret: input + '.' + signature.toString('base64url'), ...fields }),
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  return {
+    async authorize({ identityToken, authorizationCode, nonce }) {
+      const native = await claims(identityToken);
+      if (native.nonce !== nonce) throw new Error('Apple nonce mismatch');
+      const response = await request('/auth/token', { grant_type: 'authorization_code', code: authorizationCode });
+      if (!response.ok) throw new Error('Apple authorization code rejected');
+      const result = await response.json();
+      const exchanged = await claims(result.id_token);
+      if (exchanged.sub !== native.sub || (exchanged.nonce !== undefined && exchanged.nonce !== nonce) || typeof result.refresh_token !== 'string' || !result.refresh_token) throw new Error('Apple authorization mismatch');
+      return { ...native, email: native.email ?? exchanged.email, email_verified: native.email_verified ?? exchanged.email_verified, refreshToken: result.refresh_token };
+    },
+    async revoke(refreshToken) {
+      const response = await request('/auth/revoke', { token: refreshToken, token_type_hint: 'refresh_token' });
+      if (!response.ok) throw new Error('Apple revocation unavailable');
+    },
+  };
+}
+
+export function installAppleAuth({ app, db, auth, limited, session, transaction, refreshUser, dataDir, sessionAge, provider }) {
+  const one = (sql, ...args) => db.prepare(sql).get(...args);
+  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  const vault = () => keyVault(dataDir, !!one('SELECT 1 FROM users WHERE apple_refresh_token IS NOT NULL UNION ALL SELECT 1 FROM apple_revocations LIMIT 1'));
+  const sessionHash = req => hash(req.cookies.gatherly_session || '');
+  const current = req => one('SELECT u.*, s.expires_at AS session_expires_at FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND u.deleted_at IS NULL', sessionHash(req), Date.now());
+  const configured = () => { if (!provider) fail(503, 'Sign in with Apple is temporarily unavailable.'); };
+  let processing = false, closed = false;
+
+  async function flushRevocations() {
+    if (!provider || processing || closed) return;
+    processing = true;
+    try {
+      const entries = db.prepare('SELECT * FROM apple_revocations ORDER BY next_attempt LIMIT 20').all();
+      for (const entry of entries) {
+        if (closed || entry.next_attempt > Date.now()) break;
+        try {
+          await provider.revoke(vault().open('apple', entry.id, entry.secret));
+          if (!closed) run('DELETE FROM apple_revocations WHERE id=?', entry.id);
+        } catch {
+          if (!closed) run('UPDATE apple_revocations SET next_attempt=? WHERE id=?', Date.now() + 300000, entry.id);
+        }
+      }
+    } finally { processing = false; }
+  }
+  const timer = setInterval(() => { void flushRevocations(); }, 60000);
+  timer.unref();
+
+  function challenge(purpose) {
+    return async (req, res) => {
+      configured();
+      const signedIn = purpose === 'link' || purpose === 'delete';
+      if (signedIn && purpose === 'link' && req.user.apple_id) fail(409, 'An Apple account is already connected.');
+      if (purpose === 'delete' && !req.user.apple_id) fail(400, 'This account has no Apple sign-in.');
+      if (purpose === 'link' && req.user.password && (typeof req.body.currentPassword !== 'string' || req.body.currentPassword.length > 128 || !await passwordMatches(req.body.currentPassword, req.user.password))) fail(403, 'Confirm your current password to connect Apple.');
+      const fresh = signedIn ? current(req) : null;
+      if (signedIn && (fresh?.id !== req.user.id || fresh.password !== req.user.password || fresh.apple_id !== req.user.apple_id)) fail(401, 'Sign in again to continue.');
+      if (purpose === 'link' && !fresh.password && (!fresh.google_id || fresh.session_expires_at - sessionAge < Date.now() - lifetime)) fail(403, 'Sign out and sign in with Google again before connecting Apple.');
+      const nonce = token();
+      run('DELETE FROM apple_auth_challenges WHERE expires_at<=?', Date.now());
+      run('INSERT INTO apple_auth_challenges VALUES (?,?,?,?,?,?)', hash(nonce), purpose, fresh?.id ?? null, signedIn ? sessionHash(req) : null, purpose === 'link' ? hash(fresh.password || fresh.google_id) : null, Date.now() + lifetime);
+      res.json({ nonce });
+    };
+  }
+  function complete(purposes) {
+    return async (req, res) => {
+      configured();
+      const { nonce, identityToken, authorizationCode, firstName, lastName } = req.body;
+      if (!opaque(nonce) || typeof identityToken !== 'string' || identityToken.length > 16000 || typeof authorizationCode !== 'string' || !authorizationCode || authorizationCode.length > 4096) fail(400, 'Invalid Apple sign-in. Try again.');
+      const entry = one('SELECT * FROM apple_auth_challenges WHERE nonce_hash=?', hash(nonce));
+      if (!entry || !purposes.includes(entry.purpose) || entry.expires_at <= Date.now() || (entry.user_id && (entry.user_id !== req.user.id || entry.session_hash !== sessionHash(req)))) fail(403, 'Apple sign-in expired. Try again.');
+      run('DELETE FROM apple_auth_challenges WHERE nonce_hash=?', hash(nonce));
+      let payload;
+      try { payload = await provider.authorize({ identityToken, authorizationCode, nonce }); }
+      catch { fail(401, 'Apple could not verify this sign-in. Try again.'); }
+      const email = [true, 'true'].includes(payload.email_verified) && typeof payload.email === 'string' && payload.email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email) ? payload.email.toLowerCase() : null;
+      const namePart = value => typeof value === 'string' ? value.trim().slice(0, 80) || null : null;
+      const result = transaction(() => {
+        const linked = one('SELECT * FROM users WHERE apple_id=? AND deleted_at IS NULL', payload.sub);
+        const fresh = entry.user_id ? current(req) : null;
+        if (entry.user_id && fresh?.id !== entry.user_id) fail(401, 'Sign in again to continue.');
+        if (entry.purpose === 'delete') {
+          if (linked?.id !== fresh.id) fail(403, 'Choose the Apple account linked to Churp.');
+          const proof = token();
+          run('INSERT INTO account_deletion_proofs VALUES (?,?,?,?,?)', hash(proof), fresh.id, entry.session_hash, Date.now() + lifetime, Date.now());
+          return { deletion_token: proof };
+        }
+        if (entry.purpose === 'link') {
+          if (fresh.apple_id || hash(fresh.password || fresh.google_id || '') !== entry.security_hash) fail(409, 'Account security changed. Try again.');
+          if (linked) fail(409, 'That Apple account is already connected to Churp.');
+          const address = email || fresh.email || fresh.google_email;
+          if (!address) fail(400, 'Apple did not provide a verified email address.');
+          run('UPDATE users SET apple_id=?,apple_email=?,apple_refresh_token=? WHERE id=?', payload.sub, address, vault().seal('apple', fresh.id, payload.refreshToken), fresh.id);
+          run('DELETE FROM sessions WHERE token_hash=?', entry.session_hash);
+          return { id: fresh.id };
+        }
+        if (linked) return { id: linked.id };
+        if (entry.purpose === 'login') fail(409, 'This Apple account is new to Churp. Choose Create an account, or connect Apple from your existing Account settings.');
+        if (!email) fail(400, 'Apple did not provide a verified email address.');
+        if (one('SELECT 1 FROM users WHERE deleted_at IS NULL AND (apple_email=? OR google_email=? OR (email=? AND email_verified_at IS NOT NULL))', email, email, email)) fail(409, 'That email is already used. Sign in to your existing account to connect Apple.');
+        const id = randomUUID(), first = namePart(firstName), last = namePart(lastName);
+        run("INSERT INTO users(id,username,name,first_name,last_name,apple_id,apple_email,apple_refresh_token,avatar_style) VALUES (?,?,?,?,?,?,?,?,'portrait')",
+          id, 'a_' + id.replaceAll('-', '').slice(0, 20), first || 'New member', first, last, payload.sub, email, vault().seal('apple', id, payload.refreshToken));
+        return { id };
+      });
+      if (result.deletion_token) return res.json(result);
+      refreshUser(result.id);
+      res.json({ user: session(res, result) });
+    };
+  }
+  app.post('/api/auth/apple/challenge', limited, (req, res) => challenge(req.body.createAccount === true ? 'signup' : 'login')(req, res));
+  app.post('/api/auth/apple', limited, complete(['signup', 'login']));
+  app.post('/api/me/apple/challenge', auth, limited, challenge('link'));
+  app.post('/api/me/apple', auth, limited, complete(['link']));
+  app.post('/api/me/deletion/apple/challenge', auth, limited, challenge('delete'));
+  app.post('/api/me/deletion/apple', auth, limited, complete(['delete']));
+  return {
+    queueRevocation(user) {
+      if (user.apple_refresh_token) run('INSERT INTO apple_revocations(id,secret,next_attempt) VALUES (?,?,?)', user.id, user.apple_refresh_token, Date.now());
+    },
+    flushRevocations,
+    close() { closed = true; clearInterval(timer); },
+  };
+}

@@ -37,7 +37,34 @@ export default function Contacts({version,onMessage,notify,initialContact,onInit
  </div>;
 }
 function Country({country,setCountry}){return <Field label="Phone country"><select value={country} onChange={e=>setCountry(e.target.value)}>{getCountries().map(c=><option key={c} value={c}>{new Intl.DisplayNames(['en'],{type:'region'}).of(c)} ({c})</option>)}</select></Field>;}
-function ImportReview({modal,onClose,onSaved,birdhouses,initialHouse}){const [ids,setIds]=useState(modal.rows.map(r=>r.key));return <Modal title="Review contacts to import" onClose={onClose}><p className="muted small-text">{modal.rows.length} valid numbers found; {modal.total-modal.rows.length} entries skipped. Duplicates are kept once. Uncheck anyone you don’t want to upload.</p><Form submit={`Import ${ids.length} contacts`} onSubmit={async form=>{if(!ids.length)throw new Error('Choose at least one contact.');await post('/contacts/import',{...housePayload(form),contacts:modal.rows.filter(r=>ids.includes(r.key)).map(({key,...r})=>r)});onSaved();}}><HouseDestination birdhouses={birdhouses} initialHouse={initialHouse}/><div className="selection-list">{modal.rows.map(r=><label key={r.key}><input type="checkbox" checked={ids.includes(r.key)} onChange={e=>setIds(v=>e.target.checked?[...v,r.key]:v.filter(id=>id!==r.key))}/><span><strong>{r.name}</strong><small>{r.phone}</small></span></label>)}</div></Form></Modal>;}
+function ImportReview({modal,onClose,onSaved,birdhouses,initialHouse}){
+ const [ids,setIds]=useState(modal.rows.map(row=>row.key));
+ const [consent,setConsent]=useState(false);
+ return <Modal title="Review contacts to upload" onClose={onClose}>
+  <p className="info-banner">If you choose Upload selected contacts, Churp will upload the selected names and phone numbers to its servers. They’ll be saved in your personal Contacts so you can find people and choose recipients. You can deselect anyone or cancel.</p>
+  <p className="muted small-text">{modal.rows.length} valid numbers found. {modal.total-modal.rows.length} entries skipped.</p>
+  <Form submit="Upload selected contacts" disabled={!modal.rows.length}
+   footer={<button className="button secondary" type="button" onClick={onClose}>Cancel</button>}
+   onSubmit={async form=>{
+    if(!ids.length)throw new Error('Choose at least one contact.');
+    if(form.get('upload_consent')!=='on')throw new Error('Confirm that you agree to upload the selected contacts.');
+    const contacts=modal.rows.filter(row=>ids.includes(row.key)).map(({name,phone})=>({name,phone}));
+    await post('/contacts/import',{...housePayload(form),contacts});
+    onSaved();
+   }}>
+   <HouseDestination birdhouses={birdhouses} initialHouse={initialHouse}/>
+   <div className="selection-list">{modal.rows.map(row=><label key={row.key}>
+    <input type="checkbox" checked={ids.includes(row.key)} onChange={event=>{
+     const selected=event.target.checked;
+     setIds(values=>selected?[...values,row.key]:values.filter(id=>id!==row.key));
+     setConsent(false);
+    }}/>
+    <span><strong>{row.name}</strong><small>{row.phone}</small></span>
+   </label>)}</div>
+   <label className="checkbox-label"><input type="checkbox" name="upload_consent" required checked={consent} onChange={event=>setConsent(event.target.checked)}/> I agree to upload the selected names and phone numbers.</label>
+  </Form>
+ </Modal>;
+}
 
 function housePayload(form){return {birdhouse_id:form.get('birdhouse_id')==='new'?null:form.get('birdhouse_id')||null,new_birdhouse_name:form.get('new_birdhouse_name')||null};}
 function HouseDestination({birdhouses,initialHouse,onChange}){const [value,setValue]=useState(initialHouse||'');return <><Field label="Add to Birdhouse"><select value={value} name="birdhouse_id" onChange={e=>{setValue(e.target.value);onChange?.(e.target.value);}}><option value="">All Contacts only</option>{birdhouses.map(b=><option value={b.id} key={b.id}>{b.name}</option>)}<option value="new">Create a new Birdhouse…</option></select></Field>{value==='new'&&<><Field label="New Birdhouse name" name="new_birdhouse_name" required maxLength={100}/></>}</>;}
@@ -86,7 +113,7 @@ function PhoneContactPicker({people,trees,country,setCountry,birdhouses,initialH
  const [manual,setManual]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const supportsPicker=isNative()||typeof navigator.contacts?.select==='function';
  if(manual)return <div className="phone-contact-source"><button type="button" className="text-button" onClick={()=>setManual(false)}><ArrowLeft size={16}/>Back to phone options</button><h3>Add a phone contact</h3><ContactEditor people={people} trees={trees} country={country} setCountry={setCountry} birdhouses={birdhouses} initialHouse={initialHouse} onSaved={onSaved}/></div>;
- return <section className="phone-contact-source"><p className="muted small-text">Import only the people you choose. You’ll review the selection before anything is saved.</p><Country country={country} setCountry={setCountry}/>
+ return <section className="phone-contact-source"><p className="muted small-text">Import only the people you choose. You’ll review the selection before any contacts are uploaded to Churp.</p><Country country={country} setCountry={setCountry}/>
   {supportsPicker?<button type="button" className="button primary phone-picker-button" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{const contacts=isNative()?await pickPhoneContact():await navigator.contacts.select(['name','tel'],{multiple:true});if(contacts.length)onPreview(contacts.flatMap(c=>(c.tel||[]).map(phone=>({name:c.name?.[0]||'Phone contact',phone}))));}catch(e){if(e.name!=='AbortError')setError('Your phone contact picker could not open. Try a contact file or add someone manually.');}finally{setBusy(false);}}}><Smartphone size={18}/>{busy?'Opening contacts…':'Choose from phone contacts'}</button>:<p className="info-banner">This browser can’t open your phone’s address book directly. In your phone’s Contacts app, share or export the people you want as a vCard, then choose that file below.</p>}
   <label className="button secondary import-file"><Upload size={17}/>Choose CSV or vCard<input className="visually-hidden" type="file" accept=".csv,.vcf,text/csv,text/vcard" onChange={async e=>{const file=e.target.files[0];e.target.value='';setError('');try{if(!file)return;if(file.size>2*1024*1024)throw new Error('Choose a file smaller than 2 MB.');onPreview(importedRows(await file.text(),file.name));}catch(e){setError(e.message);}}}/></label>
   <p className="muted small-text">CSV files need name and phone columns. vCard (.vcf) files from your phone’s Contacts app are also supported.</p>
